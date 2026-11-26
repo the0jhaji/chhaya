@@ -311,10 +311,10 @@ Completed by this file: product definition, scope, architecture, stack, structur
 - Phase 0: Blueprint documented
 - Phase 1: Complete (foundation scaffold, health endpoint, dashboard shell)
 - Phase 2: Complete (synthetic scenario files, deterministic simulation engine, metrics, simulation API)
-- Phase 3: Not started
-- Phase 4: Not started
-- Phase 5: Not started
-- Phase 6: Not started
+- Phase 3: Complete (Cesium globe, scenario controls, snapshot playback, event markers)
+- Phase 4: Complete (analytics dock over backend metrics, snapshot charts, run comparison)
+- Phase 5: Complete (server-side Groq advisory, structured briefings, contextual Q&A, deterministic fallback)
+- Phase 6: Complete (integration reliability, local setup commands, API/build validation; browser visual verification is documented as unavailable)
 - Phase 7: Not started
 
 ## 14. How to Resume Work

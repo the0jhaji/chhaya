@@ -1,0 +1,143 @@
+export type ScenarioSummary = {
+  id: string;
+  name: string;
+  description: string;
+  category: string;
+  duration_seconds: number;
+  step_seconds: number;
+  entity_count: number;
+  fictional: boolean;
+};
+
+export type Position = {
+  lat: number;
+  lon: number;
+  altitude_m: number;
+};
+
+export type ScenarioEntity = {
+  id: string;
+  entity_type: string;
+  name: string;
+  position: Position;
+  status: string;
+};
+
+export type Scenario = {
+  id: string;
+  name: string;
+  description: string;
+  category: string;
+  duration_seconds: number;
+  step_seconds: number;
+  environment: {
+    name: string;
+    description: string;
+    min_lat: number;
+    max_lat: number;
+    min_lon: number;
+    max_lon: number;
+  };
+  entities: ScenarioEntity[];
+  metadata: {
+    fictional: boolean;
+    assumptions: string[];
+    notes: string;
+  };
+};
+
+export type EntityState = {
+  id: string;
+  entity_type: string;
+  name: string;
+  position: Position;
+  heading_deg: number;
+  speed_mps: number;
+  status: "active" | "idle" | "standby" | "constrained";
+  metadata: Record<string, string | number | boolean>;
+};
+
+export type StateSnapshot = {
+  time_s: number;
+  entities: EntityState[];
+};
+
+export type SimulationEvent = {
+  time_s: number;
+  event_type: "boundary_contact" | "proximity";
+  entity_ids: string[];
+  message: string;
+};
+
+export type EntityMetrics = {
+  entity_id: string;
+  distance_m: number;
+  displacement_m: number;
+  average_speed_mps: number;
+  moving: boolean;
+};
+
+export type SimulationMetrics = {
+  step_count: number;
+  snapshot_count: number;
+  entity_count: number;
+  event_count: number;
+  total_distance_m: number;
+  mean_speed_mps: number;
+  activity_ratio: number;
+  spatial_spread_m: number;
+  uncertainty_index: number;
+  coverage_ratio: number;
+  confidence: number;
+  time_to_first_event_s: number | null;
+  entities: EntityMetrics[];
+};
+
+export type SimulationResult = {
+  schema_version: string;
+  simulation_id: string;
+  scenario_id: string;
+  configuration: {
+    scenario_id: string;
+    duration_seconds: number;
+    step_seconds: number;
+    seed: number;
+    step_count: number;
+  };
+  clock_start_s: number;
+  clock_end_s: number;
+  execution: {
+    status: "completed";
+  };
+  snapshots: StateSnapshot[];
+  events: SimulationEvent[];
+  metrics: SimulationMetrics;
+  metadata: {
+    fictional: boolean;
+    scenario_name: string;
+    notes: string;
+  };
+};
+
+export type RunOptions = {
+  scenarioId: string;
+  durationSeconds: number;
+  stepSeconds: number;
+  seed: number;
+};
+
+export type Briefing = {
+  executive_summary: string;
+  key_observations: string[];
+  patterns: string[];
+  entity_observations: string[];
+  event_summary: string;
+  metric_interpretation: string[];
+  anomalies: string[];
+  limitations: string[];
+  confidence_interpretation: string;
+  key_considerations: string[];
+  further_investigation: string[];
+};
+
+export type QuestionAnswer = { answer: string; grounded: boolean };

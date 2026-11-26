@@ -1,12 +1,95 @@
-const API_BASE_URL =
-  process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8000";
+import type { Briefing, QuestionAnswer, RunOptions, Scenario, ScenarioSummary, SimulationResult } from "@/lib/types";
 
-export async function getHealth() {
-  const response = await fetch(`${API_BASE_URL}/health`, { cache: "no-store" });
+const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8000";
 
-  if (!response.ok) {
-    throw new Error(`Backend health request failed: ${response.status}`);
+export class ApiError extends Error {
+  status: number;
+
+  constructor(status: number, message: string) {
+    super(message);
+    this.name = "ApiError";
+    this.status = status;
+  }
+}
+
+export function apiBaseUrl(): string {
+  return API_BASE_URL;
+}
+
+async function errorMessage(response: Response): Promise<string> {
+  try {
+    const body = (await response.json()) as {
+      detail?: { message?: string } | string | { msg?: string }[];
+    };
+    if (typeof body.detail === "string") return body.detail;
+    if (Array.isArray(body.detail)) {
+      const text = body.detail
+        .map((item) => item.msg)
+        .filter((item): item is string => Boolean(item))
+        .join("; ");
+      if (text) return text;
+    }
+    if (body.detail && typeof body.detail === "object" && "message" in body.detail && body.detail.message) {
+      return body.detail.message;
+    }
+  } catch {
+    return `Request failed (${response.status})`;
+  }
+  return `Request failed (${response.status})`;
+}
+
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  let response: Response;
+  try {
+    response = await fetch(`${API_BASE_URL}${path}`, {
+      ...init,
+      cache: "no-store",
+      headers: {
+        "Content-Type": "application/json",
+        ...(init?.headers ?? {}),
+      },
+    });
+  } catch {
+    throw new ApiError(0, "Backend unavailable. Start the API on port 8000 and try again.");
   }
 
-  return response.json() as Promise<{ status: string; service: string }>;
+  if (!response.ok) {
+    throw new ApiError(response.status, await errorMessage(response));
+  }
+  return (await response.json()) as T;
+}
+
+export function getHealth() {
+  return request<{ status: string; service: string }>("/health");
+}
+
+export function listScenarios() {
+  return request<ScenarioSummary[]>("/api/scenarios");
+}
+
+export function getScenario(scenarioId: string) {
+  return request<Scenario>(`/api/scenarios/${encodeURIComponent(scenarioId)}`);
+}
+
+export async function runAndLoadSimulation(options: RunOptions): Promise<SimulationResult> {
+  const created = await request<SimulationResult>("/api/simulation/run", {
+    method: "POST",
+    body: JSON.stringify({
+      scenario_id: options.scenarioId,
+      duration_seconds: options.durationSeconds,
+      step_seconds: options.stepSeconds,
+      seed: options.seed,
+    }),
+  });
+  return request<SimulationResult>(`/api/simulation/${encodeURIComponent(created.simulation_id)}`);
+}
+
+export function generateBriefing(simulationId: string) {
+  return request<Briefing>(`/api/advisory/${encodeURIComponent(simulationId)}/briefing`, { method: "POST" });
+}
+
+export function askSimulationQuestion(simulationId: string, question: string) {
+  return request<QuestionAnswer>(`/api/advisory/${encodeURIComponent(simulationId)}/question`, {
+    method: "POST", body: JSON.stringify({ question }),
+  });
 }

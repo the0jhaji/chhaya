@@ -15,6 +15,7 @@ node_modules/
 .next/
 out/
 dist/
+frontend/public/cesium/
 
 # OS/editor
 .DS_Store

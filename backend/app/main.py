@@ -1,3 +1,5 @@
+import os
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
@@ -9,9 +11,19 @@ app = FastAPI(
     version="0.2.0",
 )
 
+frontend_port = os.getenv("FRONTEND_PORT", "3000")
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:3000"],
+    allow_origins=list(
+        dict.fromkeys(
+            [
+                f"http://localhost:{frontend_port}",
+                f"http://127.0.0.1:{frontend_port}",
+                os.getenv("CHHAYA_FRONTEND_ORIGIN", f"http://localhost:{frontend_port}"),
+            ]
+        )
+    ),
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],

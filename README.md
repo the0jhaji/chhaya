@@ -1,58 +1,114 @@
 # CHHAYA
 
-Synthetic geospatial scenario simulation and analysis prototype.
+CHHAYA is a synthetic geospatial scenario simulation and analysis prototype. Simulation outputs are fictional and are not real-world observations.
 
-Read `CHHAYA_CONTEXT.md` before making project changes.
+The advisory explains synthetic simulation results for research and education. It does not track real units, forecast operational surveillance, or provide military movement, concealment, emission-control, or route recommendations.
 
-## Phase 1 local setup
+## Prerequisites
 
-### Backend
+- Python 3.11 or newer
+- Node.js 20 or newer (includes npm)
+- Git Bash or a POSIX shell for `.sh` scripts; Windows users can use the `.bat` commands
+- Optional: a Groq API key in the root `.env` file to enable live AI answers. Briefings have a deterministic fallback without it.
 
-```bash
-cd backend
-python -m venv .venv
-# Windows PowerShell:
-.venv\Scripts\Activate.ps1
-pip install -r requirements.txt
-uvicorn app.main:app --reload
+All commands below can be launched from any working directory; scripts locate the project root themselves. On Windows, run the named `.bat` file from Command Prompt, PowerShell, or Explorer. On Linux/macOS, run the matching `.sh` command (make it executable with `chmod +x *.sh` if needed).
+
+Copy `.env.example` to `.env` in the project root to configure ports or Groq:
+
+```dotenv
+BACKEND_PORT=8000
+FRONTEND_PORT=3000
+GROQ_API_KEY=
+GROQ_MODEL=llama-3.3-70b-versatile
 ```
 
-Backend health: http://localhost:8000/health
+Environment values already set in the shell take precedence over `.env` values. Never put the Groq key in a `NEXT_PUBLIC_` variable.
 
-Phase 2 simulation endpoints:
+## Install everything
 
-- `GET /api/scenarios`
-- `GET /api/scenarios/{scenario_id}`
-- `POST /api/simulation/run`
-- `GET /api/simulation/{simulation_id}`
-- `GET /api/simulation/{simulation_id}/status`
+Creates `backend/.venv`, installs `backend/requirements.txt`, and installs frontend packages from the lockfile.
 
-Run backend tests from `backend/`:
-
-```bash
-pytest
+```bat
+install.bat
 ```
 
-### Frontend
-
-In another terminal:
-
-```bash
-cd frontend
-npm install
-npm run dev
+```sh
+./install.sh
 ```
 
-Frontend: http://localhost:3000
+## Run the entire application
+
+Starts FastAPI and Next.js together, prints their URLs, reports startup errors, and stops both services when interrupted with Ctrl+C.
+
+```bat
+run.bat
+```
+
+```sh
+./run.sh
+```
+
+- Frontend: http://localhost:3000
+- Backend API and health: http://localhost:8000 and http://localhost:8000/health
+
+Set `FRONTEND_PORT` or `BACKEND_PORT` in `.env` to use different ports. The frontend API address can be overridden with `NEXT_PUBLIC_API_BASE_URL`.
+
+## Backend only
+
+Install backend dependencies:
+
+```bat
+backend-install.bat
+```
+
+```sh
+./backend-install.sh
+```
+
+Start FastAPI independently (after installation):
+
+```bat
+backend-start.bat
+```
+
+```sh
+./backend-start.sh
+```
+
+Backend URL: http://localhost:8000. API docs: http://localhost:8000/docs. Tests can be run with `backend/.venv/Scripts/python.exe -m pytest` on Windows or `backend/.venv/bin/python -m pytest` on Linux/macOS, from any directory.
+
+## Frontend only
+
+Install frontend dependencies:
+
+```bat
+frontend-install.bat
+```
+
+```sh
+./frontend-install.sh
+```
+
+Start Next.js independently (after installation):
+
+```bat
+frontend-start.bat
+```
+
+```sh
+./frontend-start.sh
+```
+
+Frontend URL: http://localhost:3000. The backend must also be running for scenarios and simulations. Set `NEXT_PUBLIC_API_BASE_URL` before starting the frontend when the API uses a non-default address.
 
 ## Docker Compose
 
-Copy `.env.example` to `.env`, then run from project root:
+Docker Compose remains available for container-based development. Copy `.env.example` to `.env`, then run at the project root:
 
-```bash
+```sh
 docker compose up --build
 ```
 
-## Current status
+## Current project status
 
-Phase 0 and Phase 1 are complete. Phase 2 adds the synthetic scenario catalog and deterministic simulation engine behind the API above. The globe, dashboard analytics, and Groq advisory are not implemented yet. Results stay in process memory until the API restarts.
+Phases 0–6 are implemented: project foundation, deterministic synthetic simulations, Cesium globe and playback, analytics, Groq-backed simulation advisory, integration reliability, and local developer commands. Results are kept in process memory and are lost when the backend restarts. See `project_completion.md` for detailed implementation and validation status.

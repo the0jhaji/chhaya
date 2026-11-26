@@ -6,6 +6,7 @@ import math
 import random
 import time
 import uuid
+from dataclasses import dataclass
 from datetime import datetime, timezone
 
 from simulation import ENGINE_VERSION
@@ -30,25 +31,25 @@ PROXIMITY_THRESHOLD_M = 8_000.0
 HEADING_JITTER_DEG = 16.0
 
 
+@dataclass
 class _RuntimeEntity:
-    def __init__(self, source_id: str, entity_type: str, name: str, lat: float, lon: float, altitude_m: float, heading_deg: float, speed_mps: float, status: str, metadata: dict[str, str | int | float | bool], motion_kind: str, angular_speed_deg_per_s: float, center_lat: float | None, center_lon: float | None, radius_m: float | None, angle_rad: float) -> None:
-        self.id = source_id
-        self.entity_type = entity_type
-        self.name = name
-        self.lat = lat
-        self.lon = lon
-        self.altitude_m = altitude_m
-        self.heading_deg = heading_deg
-        self.speed_mps = speed_mps
-        self.base_status = status
-        self.status = status
-        self.metadata = metadata
-        self.motion_kind = motion_kind
-        self.angular_speed_deg_per_s = angular_speed_deg_per_s
-        self.center_lat = center_lat
-        self.center_lon = center_lon
-        self.radius_m = radius_m
-        self.angle_rad = angle_rad
+    id: str
+    entity_type: str
+    name: str
+    lat: float
+    lon: float
+    altitude_m: float
+    heading_deg: float
+    speed_mps: float
+    base_status: str
+    status: str
+    metadata: dict[str, str | int | float | bool]
+    motion_kind: str
+    angular_speed_deg_per_s: float
+    center_lat: float | None
+    center_lon: float | None
+    radius_m: float | None
+    angle_rad: float
 
     def to_state(self) -> EntityState:
         return EntityState(
@@ -167,7 +168,7 @@ def _initialize(scenario: Scenario) -> list[_RuntimeEntity]:
             angle = math.atan2(east_m, north_m)
         entities.append(
             _RuntimeEntity(
-                source_id=source.id,
+                id=source.id,
                 entity_type=source.entity_type,
                 name=source.name,
                 lat=source.position.lat,
@@ -175,6 +176,7 @@ def _initialize(scenario: Scenario) -> list[_RuntimeEntity]:
                 altitude_m=source.position.altitude_m,
                 heading_deg=motion.heading_deg,
                 speed_mps=motion.speed_mps if motion.kind == "constant_velocity" else 0.0,
+                base_status=source.status,
                 status=source.status,
                 metadata=dict(source.metadata),
                 motion_kind=motion.kind,
