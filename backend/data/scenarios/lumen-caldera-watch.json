@@ -1,0 +1,62 @@
+{
+  "id": "lumen-caldera-watch",
+  "name": "Lumen Caldera Watch",
+  "description": "Fictional observation loop around the invented Lumen Caldera. The platform path is a simple circle for demonstration, not an orbit prediction.",
+  "category": "observation",
+  "duration_seconds": 2400,
+  "step_seconds": 240,
+  "environment": {
+    "name": "Lumen Caldera Test Range",
+    "description": "Invented closed area used only for a synthetic observation loop.",
+    "min_lat": 21.3,
+    "max_lat": 21.6,
+    "min_lon": -18.4,
+    "max_lon": -18.0
+  },
+  "entities": [
+    {
+      "id": "loop-platform",
+      "entity_type": "observation_platform",
+      "name": "Loop Platform L-1",
+      "position": { "lat": 21.48145, "lon": -18.2, "altitude_m": 1500 },
+      "motion": {
+        "kind": "orbit",
+        "speed_mps": 0,
+        "heading_deg": 90,
+        "center_lat": 21.45,
+        "center_lon": -18.2,
+        "radius_m": 3500,
+        "angular_speed_deg_per_s": 0.03
+      },
+      "status": "active",
+      "metadata": { "role": "observer" }
+    },
+    {
+      "id": "caldera-post",
+      "entity_type": "observation_post",
+      "name": "Caldera Post",
+      "position": { "lat": 21.4, "lon": -18.08, "altitude_m": 40 },
+      "motion": { "kind": "stationary", "speed_mps": 0, "heading_deg": 0 },
+      "status": "standby",
+      "metadata": { "role": "reference" }
+    },
+    {
+      "id": "plume-marker",
+      "entity_type": "drift_marker",
+      "name": "Plume Marker",
+      "position": { "lat": 21.5, "lon": -18.3, "altitude_m": 0 },
+      "motion": { "kind": "constant_velocity", "speed_mps": 1.5, "heading_deg": 200 },
+      "status": "active",
+      "metadata": { "role": "marker" }
+    }
+  ],
+  "metadata": {
+    "fictional": true,
+    "assumptions": [
+      "The loop is uniform circular motion on a local flat approximation.",
+      "It is not a satellite propagation model.",
+      "No sensor coverage, terrain masking, or hazard model is applied."
+    ],
+    "notes": "Synthetic demonstration scenario. Not a volcanic or orbital analysis."
+  }
+}

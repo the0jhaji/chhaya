@@ -1,0 +1,54 @@
+{
+  "id": "amber-ridge-relay",
+  "name": "Amber Ridge Relay",
+  "description": "Fictional relay check along the invented Amber Ridge demonstration belt. The courier and posts are synthetic objects, not real infrastructure.",
+  "category": "relay",
+  "duration_seconds": 900,
+  "step_seconds": 90,
+  "environment": {
+    "name": "Amber Ridge Demonstration Belt",
+    "description": "Invented ridge corridor used only to exercise proximity and motion.",
+    "min_lat": 44.0,
+    "max_lat": 44.6,
+    "min_lon": 6.2,
+    "max_lon": 6.9
+  },
+  "entities": [
+    {
+      "id": "courier-1",
+      "entity_type": "courier",
+      "name": "Courier C-1",
+      "position": { "lat": 44.22, "lon": 6.48, "altitude_m": 20 },
+      "motion": { "kind": "constant_velocity", "speed_mps": 6.0, "heading_deg": 90 },
+      "status": "active",
+      "metadata": { "role": "courier" }
+    },
+    {
+      "id": "relay-alpha",
+      "entity_type": "relay_post",
+      "name": "Relay Alpha",
+      "position": { "lat": 44.22, "lon": 6.55, "altitude_m": 30 },
+      "motion": { "kind": "stationary", "speed_mps": 0, "heading_deg": 0 },
+      "status": "standby",
+      "metadata": { "role": "relay" }
+    },
+    {
+      "id": "ridge-post",
+      "entity_type": "relay_post",
+      "name": "Ridge Post",
+      "position": { "lat": 44.4, "lon": 6.3, "altitude_m": 40 },
+      "motion": { "kind": "stationary", "speed_mps": 0, "heading_deg": 0 },
+      "status": "idle",
+      "metadata": { "role": "relay" }
+    }
+  ],
+  "metadata": {
+    "fictional": true,
+    "assumptions": [
+      "Relay posts do not move.",
+      "Proximity is a straight-line distance threshold, not a signal model.",
+      "The ridge name and coordinates are a fictional demonstration canvas."
+    ],
+    "notes": "Synthetic demonstration scenario. Not a communications network."
+  }
+}

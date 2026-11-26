@@ -1,0 +1,54 @@
+{
+  "id": "vela-chain-survey",
+  "name": "Vela Chain Survey",
+  "description": "Fictional survey of synthetic drift markers in the invented Vela Chain test waters. Positions, craft, and motion are demonstration data only.",
+  "category": "survey",
+  "duration_seconds": 1800,
+  "step_seconds": 300,
+  "environment": {
+    "name": "Vela Chain Test Waters",
+    "description": "Invented open-water bounding box used only as a synthetic canvas.",
+    "min_lat": -12.5,
+    "max_lat": -10.5,
+    "min_lon": 151.0,
+    "max_lon": 153.5
+  },
+  "entities": [
+    {
+      "id": "survey-skiff",
+      "entity_type": "survey_craft",
+      "name": "Survey Skiff S-1",
+      "position": { "lat": -12.2, "lon": 151.3, "altitude_m": 0 },
+      "motion": { "kind": "constant_velocity", "speed_mps": 8.0, "heading_deg": 40 },
+      "status": "active",
+      "metadata": { "role": "collector" }
+    },
+    {
+      "id": "drift-marker-a",
+      "entity_type": "drift_marker",
+      "name": "Drift Marker A",
+      "position": { "lat": -11.6, "lon": 152.0, "altitude_m": 0 },
+      "motion": { "kind": "constant_velocity", "speed_mps": 1.2, "heading_deg": 90 },
+      "status": "active",
+      "metadata": { "role": "marker" }
+    },
+    {
+      "id": "anchor-buoy",
+      "entity_type": "buoy",
+      "name": "Anchor Buoy",
+      "position": { "lat": -11.0, "lon": 152.8, "altitude_m": 0 },
+      "motion": { "kind": "stationary", "speed_mps": 0, "heading_deg": 0 },
+      "status": "idle",
+      "metadata": { "role": "reference" }
+    }
+  ],
+  "metadata": {
+    "fictional": true,
+    "assumptions": [
+      "Craft and markers move at constant speed on a flat synthetic surface.",
+      "A small deterministic course wobble is applied from the random seed.",
+      "Currents, weather, terrain, and real vessel behavior are not modeled."
+    ],
+    "notes": "Synthetic demonstration scenario. Not an operational area."
+  }
+}
