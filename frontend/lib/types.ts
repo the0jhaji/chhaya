@@ -162,6 +162,7 @@ export type ChhayaExposure = {
   emitting: boolean;
   generated_utc: string;
   exposure_score: number;
+  quiet_hours?: number;
   next_quiet_window: { start_utc: string; end_utc: string } | null;
   next_high_exposure_utc: string | null;
   windows: ChhayaWindow[];

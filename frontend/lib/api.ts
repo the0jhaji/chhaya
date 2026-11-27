@@ -49,7 +49,10 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
         ...(init?.headers ?? {}),
       },
     });
-  } catch {
+  } catch (error) {
+    if (error instanceof DOMException && error.name === "AbortError") {
+      throw error;
+    }
     throw new ApiError(0, "Backend unavailable. Start the API on port 8000 and try again.");
   }
 
@@ -94,32 +97,35 @@ export function askSimulationQuestion(simulationId: string, question: string) {
   });
 }
 
-export function analyzeDemoSite(site: { lat: number; lon: number }, hours: number, emitting: boolean) {
+export function analyzeDemoSite(site: { lat: number; lon: number }, hours: number, emitting: boolean, signal?: AbortSignal) {
   return request<ChhayaExposure>("/chhaya/exposure", {
     method: "POST",
     body: JSON.stringify({ lat: site.lat, lon: site.lon, hours, emitting }),
+    signal,
   });
 }
 
-export function getChhayaPositions(hours: number, stepSeconds = 300) {
+export function getChhayaPositions(hours: number, stepSeconds = 300, signal?: AbortSignal) {
   const query = new URLSearchParams({ hours: String(hours), step_s: String(stepSeconds) });
-  return request<ChhayaPositions>(`/chhaya/positions?${query.toString()}`);
+  return request<ChhayaPositions>(`/chhaya/positions?${query.toString()}`, { signal });
 }
 
-export function checkChhayaBrief(result: ChhayaExposure) {
+export function checkChhayaBrief(result: ChhayaExposure, signal?: AbortSignal) {
   return request<ChhayaBriefCheck>("/chhaya/brief-check", {
     method: "POST",
     body: JSON.stringify({ result }),
+    signal,
   });
 }
 
-export function askChhaya(question: string, result: ChhayaExposure) {
+export function askChhaya(question: string, result: ChhayaExposure, signal?: AbortSignal) {
   return request<ChhayaAskResponse>("/chhaya/ask", {
     method: "POST",
     body: JSON.stringify({ question, result }),
+    signal,
   });
 }
 
-export function getReportedPattern() {
-  return request<ReportedPattern>("/chhaya/reported-pattern");
+export function getReportedPattern(signal?: AbortSignal) {
+  return request<ReportedPattern>("/chhaya/reported-pattern", { signal });
 }

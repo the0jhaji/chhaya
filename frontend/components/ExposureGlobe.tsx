@@ -13,6 +13,7 @@ type Props = {
   risk: Risk;
   selectedSatellite: string;
   onSelectSatellite: (name: string) => void;
+  onPickLocation?: (lat: number, lon: number) => void;
 };
 
 type CesiumNamespace = typeof import("cesium");
@@ -28,17 +29,30 @@ function siteColor(Cesium: CesiumNamespace, risk: Risk) {
   return Cesium.Color.fromCssColorString(color);
 }
 
-export default function ExposureGlobe({ site, positions, selectedTimeMs, risk, selectedSatellite, onSelectSatellite }: Props) {
+export default function ExposureGlobe({
+  site,
+  positions,
+  selectedTimeMs,
+  risk,
+  selectedSatellite,
+  onSelectSatellite,
+  onPickLocation,
+}: Props) {
   const containerRef = useRef<HTMLDivElement>(null);
   const viewerRef = useRef<import("cesium").Viewer | null>(null);
   const cesiumRef = useRef<CesiumNamespace | null>(null);
-  const callbacksRef = useRef({ onSelectSatellite });
+  const callbacksRef = useRef({ onSelectSatellite, onPickLocation });
   const propsRef = useRef({ risk, selectedTimeMs });
   const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
   const [error, setError] = useState("");
 
-  useEffect(() => { callbacksRef.current = { onSelectSatellite }; }, [onSelectSatellite]);
-  useEffect(() => { propsRef.current = { risk, selectedTimeMs }; }, [risk, selectedTimeMs]);
+  useEffect(() => {
+    callbacksRef.current = { onSelectSatellite, onPickLocation };
+  }, [onSelectSatellite, onPickLocation]);
+
+  useEffect(() => {
+    propsRef.current = { risk, selectedTimeMs };
+  }, [risk, selectedTimeMs]);
 
   useEffect(() => {
     const container = containerRef.current;
@@ -46,6 +60,7 @@ export default function ExposureGlobe({ site, positions, selectedTimeMs, risk, s
     const globeContainer = container;
     let cancelled = false;
     let handler: import("cesium").ScreenSpaceEventHandler | null = null;
+    let tickListener: (() => void) | null = null;
 
     async function mount() {
       try {
@@ -70,14 +85,27 @@ export default function ExposureGlobe({ site, positions, selectedTimeMs, risk, s
           selectionIndicator: false,
           skyBox: false,
           requestRenderMode: true,
-          maximumRenderTimeChange: Number.POSITIVE_INFINITY,
+          maximumRenderTimeChange: 0.5,
         });
+
         viewer.resolutionScale = Math.min(window.devicePixelRatio || 1, 1.5);
         viewer.scene.backgroundColor = Cesium.Color.fromCssColorString("#080b10");
         viewer.scene.globe.baseColor = Cesium.Color.fromCssColorString("#101820");
         viewer.scene.globe.enableLighting = false;
+
+        // Real-time clock setup (multiplier 1, starts at current time)
+        viewer.clock.clockStep = Cesium.ClockStep.SYSTEM_CLOCK_MULTIPLIER;
+        viewer.clock.multiplier = 1.0;
+        viewer.clock.shouldAnimate = true;
+        viewer.clock.currentTime = Cesium.JulianDate.fromDate(new Date());
+
+        tickListener = () => {
+          viewer.scene.requestRender();
+        };
+        viewer.clock.onTick.addEventListener(tickListener);
+
         const layer = viewer.imageryLayers.get(0);
-        layer.brightness = 0.4;
+        layer.brightness = 0.42;
         layer.contrast = 1.12;
         layer.saturation = 0.18;
 
@@ -85,8 +113,26 @@ export default function ExposureGlobe({ site, positions, selectedTimeMs, risk, s
         pick.setInputAction((click: { position: import("cesium").Cartesian2 }) => {
           const target = viewer.scene.pick(click.position);
           const id = target?.id && typeof target.id.id === "string" ? target.id.id : "";
-          if (id.startsWith("sat:")) callbacksRef.current.onSelectSatellite(id.slice(4));
+          if (id.startsWith("sat:")) {
+            callbacksRef.current.onSelectSatellite(id.slice(4));
+            return;
+          }
+
+          // Ray-cast to pick lat/lon on globe surface
+          const ray = viewer.camera.getPickRay(click.position);
+          if (ray) {
+            const cartesian = viewer.scene.globe.pick(ray, viewer.scene) || viewer.scene.camera.pickEllipsoid(click.position, viewer.scene.globe.ellipsoid);
+            if (cartesian) {
+              const cartographic = Cesium.Cartographic.fromCartesian(cartesian);
+              const lat = Cesium.Math.toDegrees(cartographic.latitude);
+              const lon = Cesium.Math.toDegrees(cartographic.longitude);
+              if (Number.isFinite(lat) && Number.isFinite(lon)) {
+                callbacksRef.current.onPickLocation?.(Number(lat.toFixed(4)), Number(lon.toFixed(4)));
+              }
+            }
+          }
         }, Cesium.ScreenSpaceEventType.LEFT_CLICK);
+
         handler = pick;
         viewerRef.current = viewer;
         cesiumRef.current = Cesium;
@@ -102,6 +148,9 @@ export default function ExposureGlobe({ site, positions, selectedTimeMs, risk, s
     void mount();
     return () => {
       cancelled = true;
+      if (viewerRef.current && tickListener) {
+        viewerRef.current.clock.onTick.removeEventListener(tickListener);
+      }
       handler?.destroy();
       viewerRef.current?.destroy();
       viewerRef.current = null;
@@ -118,11 +167,11 @@ export default function ExposureGlobe({ site, positions, selectedTimeMs, risk, s
     const marker = siteColor(Cesium, propsRef.current.risk);
     viewer.entities.add({
       id: "demo-site",
-      name: `${site.name} · DEMO SITE`,
+      name: `${site.name} · Site Reference`,
       position: Cesium.Cartesian3.fromDegrees(site.lon, site.lat, 0),
       point: { pixelSize: 13, color: marker, outlineColor: Cesium.Color.WHITE, outlineWidth: 2, disableDepthTestDistance: 0 },
       label: {
-        text: `${site.name} · DEMO`,
+        text: site.name,
         font: "bold 13px Segoe UI, sans-serif",
         fillColor: Cesium.Color.WHITE,
         outlineColor: Cesium.Color.BLACK,
@@ -178,8 +227,8 @@ export default function ExposureGlobe({ site, positions, selectedTimeMs, risk, s
         },
         polyline: {
           positions: trackPositions,
-          width: 1,
-          material: color.withAlpha(0.52),
+          width: 1.2,
+          material: color.withAlpha(0.55),
         },
       });
       if (sat.track.length) {
@@ -192,9 +241,6 @@ export default function ExposureGlobe({ site, positions, selectedTimeMs, risk, s
       }
     }
 
-    const now = Cesium.JulianDate.fromDate(new Date(propsRef.current.selectedTimeMs));
-    viewer.clock.currentTime = now;
-    viewer.clock.shouldAnimate = false;
     const nearby = candidatePositions
       .slice(1)
       .sort((a, b) => Cesium.Cartesian3.distance(candidatePositions[0], a) - Cesium.Cartesian3.distance(candidatePositions[0], b))[0];
@@ -207,8 +253,6 @@ export default function ExposureGlobe({ site, positions, selectedTimeMs, risk, s
       offset: new Cesium.HeadingPitchRange(0, -Math.PI / 2.6, Math.max(sphere.radius * 3.5, 1_200_000)),
     });
     viewer.scene.requestRender();
-  // The scene rebuild intentionally tracks only site/orbit identity; clock and marker
-  // updates below use refs so scrubbing never reconstructs tracks or reframes the camera.
   }, [site, positions, status]);
 
   useEffect(() => {
@@ -235,18 +279,20 @@ export default function ExposureGlobe({ site, positions, selectedTimeMs, risk, s
     const viewer = viewerRef.current;
     const Cesium = cesiumRef.current;
     if (!viewer || !Cesium || status !== "ready") return;
+    // Update current simulation time if user scrubbed
     viewer.clock.currentTime = Cesium.JulianDate.fromDate(new Date(selectedTimeMs));
     viewer.scene.requestRender();
   }, [selectedTimeMs, status]);
 
   return (
-    <section className="orbit-globe" aria-label="Public satellite orbit demonstration">
+    <section className="orbit-globe" aria-label="Satellite orbit tracking and access window demonstration">
       <div className="orbit-globe-canvas" ref={containerRef} />
-      {status === "loading" ? <div className="orbit-globe-state">Loading globe…</div> : null}
+      {status === "loading" ? <div className="orbit-globe-state">Loading real-time 3D globe…</div> : null}
       {status === "error" ? <div className="orbit-globe-state orbit-globe-error" role="alert">Globe unavailable: {error}</div> : null}
-      {positions?.satellites.length === 0 ? <div className="orbit-globe-hint">No orbit tracks are available. Check the backend connection or use synthetic mode.</div> : null}
+      {positions?.satellites.length === 0 ? <div className="orbit-globe-hint">No orbit tracks available. Check backend connection.</div> : null}
       <div className="orbit-globe-legend" aria-label="Sensor colours">
         {Object.entries(sensorColor).map(([sensor, color]) => <span key={sensor}><i style={{ background: color }} />{sensor}</span>)}
+        <span className="legend-hint">· Click anywhere on globe to analyze location</span>
       </div>
     </section>
   );
