@@ -2,8 +2,8 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
-import { analyzeDemoSite, askChhaya, checkChhayaBrief, getChhayaPositions, getReportedPattern } from "@/lib/api";
-import type { ChhayaAskResponse, ChhayaBriefCheck, ChhayaExposure, ChhayaPositions, ChhayaWindow, ReportedPattern } from "@/lib/types";
+import { analyzeDemoSite, askChhaya, checkChhayaBrief, generateChhayaBrief, getChhayaPositions, getReportedPattern } from "@/lib/api";
+import type { ChhayaAskResponse, ChhayaBriefCheck, ChhayaBriefResponse, ChhayaExposure, ChhayaPositions, ChhayaWindow, ReportedPattern } from "@/lib/types";
 import {
   countdown,
   DEMO_SITES,
@@ -172,6 +172,9 @@ export default function ExposureConsole() {
   const [error, setError] = useState("");
   const [positionError, setPositionError] = useState("");
   const [briefError, setBriefError] = useState("");
+  const [llmBrief, setLlmBrief] = useState<ChhayaBriefResponse | null>(null);
+  const [llmBriefLoading, setLlmBriefLoading] = useState(false);
+  const [llmBriefError, setLlmBriefError] = useState("");
 
   const [nowMs, setNowMs] = useState(Date.now());
   const [lastUpdatedMs, setLastUpdatedMs] = useState<number | null>(null);
@@ -220,6 +223,9 @@ export default function ExposureConsole() {
     setError("");
     setPositionError("");
     setBriefError("");
+    setLlmBrief(null);
+    setLlmBriefError("");
+    setLlmBriefLoading(false);
 
     try {
       const [exposure, orbitResult] = await Promise.allSettled([
@@ -391,6 +397,20 @@ export default function ExposureConsole() {
     const hasCached = result?.freshness.tles.some((t) => t.source.includes("CACHED")) || result?.freshness.cloud_source.includes("CACHED");
     return hasCached ? { label: "CACHED", type: "cached" } : { label: "LIVE", type: "live" };
   }, [loading, positionLoading, lastUpdatedMs, nowMs, result]);
+
+  const handleGenerateBrief = async () => {
+    if (!result) return;
+    setLlmBriefLoading(true);
+    setLlmBriefError("");
+    try {
+      const response = await generateChhayaBrief(result);
+      setLlmBrief(response);
+    } catch (err) {
+      setLlmBriefError(err instanceof Error ? err.message : "Failed to generate briefing.");
+    } finally {
+      setLlmBriefLoading(false);
+    }
+  };
 
   const ask = async (suggested?: string) => {
     const q = (suggested ?? question).trim();
@@ -787,21 +807,43 @@ export default function ExposureConsole() {
                 <small>NUMERICALLY GROUNDED</small>
                 <h2>Operational briefing</h2>
               </div>
-              <span className="grounded-badge">{brief?.grounded ? "GROUNDED" : "UNGROUNDED"}</span>
+              {llmBrief ? (
+                llmBrief.source === "llm" ? (
+                  <span className="brief-badge llm-badge">LLM · grounded</span>
+                ) : (
+                  <span className="brief-badge template-fallback-badge">
+                    Template fallback ({llmBrief.fallback_reason ?? "fallback"})
+                  </span>
+                )
+              ) : (
+                <span className="grounded-badge">{brief?.grounded ? "Instant template" : "UNGROUNDED"}</span>
+              )}
             </div>
 
             {briefError && <p className="inline-error" role="alert">Briefing unavailable: {briefError}</p>}
-            {!brief && !briefError && (
+            {llmBriefError && <p className="inline-error" role="alert">LLM briefing unavailable: {llmBriefError}</p>}
+
+            {(!brief && !briefError) || llmBriefLoading ? (
               <div className="skeleton-cards">
                 <div className="skeleton-card skeleton" />
               </div>
-            )}
-            {brief && (
+            ) : (
               <>
-                <p className="brief-copy">{brief.brief}</p>
+                <p className="brief-copy">{llmBrief ? llmBrief.brief : brief?.brief ?? "No briefing available."}</p>
                 <p className="template-note">
-                  Deterministic engine output. All metrics strictly verified against computed ephemeris.
+                  {llmBrief
+                    ? llmBrief.source === "llm"
+                      ? `Grounded LLM briefing (${llmBrief.model ?? "llama-3.3-70b-versatile"}). Facts verified in ${llmBrief.attempts} attempt(s).`
+                      : `Template fallback applied (${llmBrief.fallback_reason}). Plain deterministic facts.`
+                    : "Instant deterministic template. Click below to request a grounded Groq LLM briefing."}
                 </p>
+                <button
+                  className="primary-button generate-brief-btn"
+                  disabled={!result || llmBriefLoading}
+                  onClick={handleGenerateBrief}
+                >
+                  {llmBriefLoading ? "Generating grounded LLM briefing…" : "Generate briefing"}
+                </button>
               </>
             )}
 

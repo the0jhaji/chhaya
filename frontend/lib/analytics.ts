@@ -50,7 +50,10 @@ export function entityTracks(snapshots: StateSnapshot[]): EntityTrack[] {
       existing.last = entity.position;
     }
   }
-  return [...tracks.values()].map(({ last: _last, ...track }) => track);
+  return [...tracks.values()].map(({ last: _last, ...track }) => {
+    void _last;
+    return track;
+  });
 }
 
 export function activitySeries(snapshots: StateSnapshot[]): { timeS: number; ratio: number }[] {

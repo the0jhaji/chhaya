@@ -6,6 +6,7 @@ from pydantic import BaseModel, Field
 from ..chhaya_engine.service import analyze, compute_positions
 from ..chhaya_engine.grounding import check_brief, template_brief
 from ..chhaya_engine.qa import answer
+from ..chhaya_engine.brief import make_brief
 
 router = APIRouter(prefix="/chhaya", tags=["chhaya"])
 
@@ -25,12 +26,18 @@ class BriefReq(BaseModel):
 
 @router.post("/brief-check")
 def brief_check(req: BriefReq):
-    import json
     if req.brief:
         chk = check_brief(req.brief, json.dumps(req.result))
         if chk["grounded"]:
             return {"brief": req.brief, **chk}
     return {"brief": template_brief(req.result), "grounded": True, "fallback": True}
+
+class BriefGenReq(BaseModel):
+    result: dict
+
+@router.post("/brief")
+def brief(req: BriefGenReq):
+    return make_brief(req.result)
 
 class PositionsReq(BaseModel):
     hours: float = Field(24.0, ge=0.1, le=96.0)
@@ -61,5 +68,3 @@ def ask(req: AskReq):
 def reported_pattern():
     p = Path(__file__).resolve().parent.parent / "data" / "reported_pattern.json"
     return json.loads(p.read_text(encoding="utf-8"))
-
-

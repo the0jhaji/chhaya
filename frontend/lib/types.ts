@@ -232,3 +232,13 @@ export type ChhayaBriefCheck = {
   fallback?: boolean;
   unsupported_numbers?: number[];
 };
+
+export type ChhayaBriefResponse = {
+  brief: string;
+  source: "llm" | "template";
+  grounded: boolean;
+  fallback_reason: string | null;
+  attempts: number;
+  unsupported_numbers: number[];
+  model: string | null;
+};

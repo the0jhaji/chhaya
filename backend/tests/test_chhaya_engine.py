@@ -95,3 +95,52 @@ def test_endpoints_ask_and_reported_pattern():
     assert ask_data["intent"] == "count"
 
 
+
+
+import json
+from app.chhaya_engine import brief as B
+
+R = {
+    "generated_utc": "2026-11-27T00:00:00Z", "hours": 72, "exposure_score": 12.5,
+    "next_quiet_window": {"start_utc": "2026-11-27T10:00:00Z", "end_utc": "2026-11-27T14:00:00Z"},
+    "next_high_exposure_utc": "2026-11-27T05:00:00Z",
+    "impact": {"optical_passes": 2},
+    "freshness": {"tles": [{"satellite": "A", "tle_age_days": 1.2, "source": "LIVE"}],
+                  "cloud_source": "LIVE"},
+    "windows": [{"satellite": "A", "sensor": "OPTICAL", "risk": "HIGH",
+                 "start_utc": "2026-11-27T05:00:00Z", "end_utc": "2026-11-27T05:05:00Z",
+                 "uncertainty_s": 0, "spec_confidence": "Estimated",
+                 "advisory": {"label": "Optical-effective window"}}],
+}
+
+def test_check_flags_invented_numbers():
+    facts = json.dumps(B.compact_facts(R))
+    assert B.check("Score is 12.5", facts)["grounded"]
+    assert not B.check("Score is 99", facts)["grounded"]
+
+def test_no_key_uses_template(monkeypatch):
+    monkeypatch.delenv("GROQ_API_KEY", raising=False)
+    out = B.make_brief(R)
+    assert out["source"] == "template" and out["fallback_reason"] == "no_api_key"
+
+def test_grounded_llm_answer_is_used(monkeypatch):
+    monkeypatch.setenv("GROQ_API_KEY", "test")
+    monkeypatch.setattr(B, "_call_groq", lambda *a, **k: "Exposure score is 12.5 over 72 hours.")
+    assert B.make_brief(R)["source"] == "llm"
+
+def test_ungrounded_answer_falls_back(monkeypatch):
+    monkeypatch.setenv("GROQ_API_KEY", "test")
+    monkeypatch.setattr(B, "_call_groq", lambda *a, **k: "Exposure score is 99.")
+    out = B.make_brief(R)
+    assert out["source"] == "template" and out["attempts"] == 2
+
+def test_brief_endpoint(monkeypatch):
+    from fastapi.testclient import TestClient
+    from app.main import app
+    client = TestClient(app)
+    monkeypatch.delenv("GROQ_API_KEY", raising=False)
+    res = client.post("/chhaya/brief", json={"result": R})
+    assert res.status_code == 200
+    data = res.json()
+    assert data["source"] == "template"
+    assert data["fallback_reason"] == "no_api_key"
