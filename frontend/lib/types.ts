@@ -242,3 +242,92 @@ export type ChhayaBriefResponse = {
   unsupported_numbers: number[];
   model: string | null;
 };
+
+export type RouteWaypoint = {
+  lat: number;
+  lon: number;
+  name?: string;
+};
+
+export type RouteSamplePoint = {
+  index: number;
+  lat: number;
+  lon: number;
+  cum_dist_km: number;
+  offset_s: number;
+  eta_utc: string;
+  exposure: number;
+  risk: "HIGH" | "MEDIUM" | "LOW" | "EMISSION" | "QUIET";
+  satellite: string | null;
+  sensor: string | null;
+  advisory: { label: string; text: string; note?: string } | null;
+  reason_code?: string;
+  spec_confidence: string | null;
+};
+
+export type RouteWorstSegment = {
+  from_index: number;
+  to_index: number;
+  from_km: number;
+  to_km: number;
+  exposure: number;
+  risk: "HIGH" | "MEDIUM" | "LOW" | "EMISSION" | "QUIET";
+  satellite: string | null;
+  sensor: string | null;
+  advisory: { label: string; text: string } | null;
+};
+
+export type RouteCandidate = {
+  depart_utc: string;
+  score: number;
+  worst_segment: RouteWorstSegment | null;
+  points: RouteSamplePoint[];
+};
+
+export type RouteSummary = {
+  total_distance_km: number;
+  speed_kmh: number;
+  duration_hours: number;
+  sample_point_count: number;
+  emitting: boolean;
+  search_hours: number;
+  step_min: number;
+};
+
+export type RouteResponse = {
+  route_summary: RouteSummary;
+  candidates: RouteCandidate[];
+  best: {
+    depart_utc: string;
+    score: number;
+    points: RouteSamplePoint[];
+    worst_segment: RouteWorstSegment | null;
+  };
+  baselines: {
+    depart_now: number;
+    mean: number;
+    median: number;
+  };
+  improvement_vs_now: number;
+  improvement_vs_mean: number;
+  meaningful: boolean;
+  note: string;
+  top_5: { depart_utc: string; score: number }[];
+  confidence: Record<string, string>;
+  freshness: {
+    tles: { satellite: string; tle_age_days: number; source: string }[];
+    cloud_sources: string[];
+  };
+  skipped: string[];
+  disclaimer: string;
+  timing_ms: number;
+};
+
+export type RouteReq = {
+  waypoints: RouteWaypoint[];
+  speed_kmh?: number;
+  search_hours?: number;
+  step_min?: number;
+  emitting?: boolean;
+};
+

@@ -1,12 +1,13 @@
 import json
 from pathlib import Path
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel, Field
 
 from ..chhaya_engine.service import analyze, compute_positions
 from ..chhaya_engine.grounding import check_brief, template_brief
 from ..chhaya_engine.qa import answer
 from ..chhaya_engine.brief import make_brief
+from ..chhaya_engine.route import plan_route_exposure
 
 router = APIRouter(prefix="/chhaya", tags=["chhaya"])
 
@@ -68,3 +69,29 @@ def ask(req: AskReq):
 def reported_pattern():
     p = Path(__file__).resolve().parent.parent / "data" / "reported_pattern.json"
     return json.loads(p.read_text(encoding="utf-8"))
+
+class Waypoint(BaseModel):
+    lat: float = Field(ge=-90.0, le=90.0)
+    lon: float = Field(ge=-180.0, le=180.0)
+
+class RouteReq(BaseModel):
+    waypoints: list[Waypoint] = Field(min_length=2, max_length=20)
+    speed_kmh: float = Field(60.0, ge=10.0, le=120.0)
+    search_hours: float = Field(24.0, ge=1.0, le=48.0)
+    step_min: int = Field(15, ge=5, le=60)
+    emitting: bool = False
+
+@router.post("/route")
+def route_planner(req: RouteReq):
+    try:
+        wps = [wp.model_dump() for wp in req.waypoints]
+        return plan_route_exposure(
+            waypoints=wps,
+            speed_kmh=req.speed_kmh,
+            search_hours=req.search_hours,
+            step_min=req.step_min,
+            emitting=req.emitting,
+        )
+    except ValueError as ex:
+        raise HTTPException(status_code=400, detail=str(ex))
+

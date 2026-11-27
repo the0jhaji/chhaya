@@ -7,6 +7,8 @@ import type {
   ChhayaPositions,
   QuestionAnswer,
   ReportedPattern,
+  RouteReq,
+  RouteResponse,
   RunOptions,
   Scenario,
   ScenarioSummary,
@@ -150,3 +152,12 @@ export function askChhaya(question: string, result: ChhayaExposure, signal?: Abo
 export function getReportedPattern(signal?: AbortSignal) {
   return request<ReportedPattern>("/chhaya/reported-pattern", { signal });
 }
+
+export function planRouteExposure(req: RouteReq, signal?: AbortSignal) {
+  return request<RouteResponse>("/chhaya/route", {
+    method: "POST",
+    body: JSON.stringify(req),
+    signal,
+  });
+}
+

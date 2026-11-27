@@ -13,6 +13,9 @@ import {
   type TimezoneMode,
 } from "@/lib/chhaya-demo";
 import SimulationConsole from "@/components/SimulationConsole";
+import RoutePlannerPanel from "@/components/RoutePlannerPanel";
+import { PRESET_ROUTES } from "@/lib/chhaya-demo";
+import type { RouteResponse, RouteSamplePoint, RouteWaypoint } from "@/lib/types";
 
 const ExposureGlobe = dynamic(() => import("@/components/ExposureGlobe"), {
   ssr: false,
@@ -187,7 +190,22 @@ export default function ExposureConsole() {
   const [askError, setAskError] = useState("");
 
   const [analyticsOpen, setAnalyticsOpen] = useState(false);
-  const [analyticsTab, setAnalyticsTab] = useState<"impact" | "reported">("impact");
+  const [analyticsTab, setAnalyticsTab] = useState<"impact" | "reported" | "route">("impact");
+  const [routeWaypoints, setRouteWaypoints] = useState<RouteWaypoint[]>(PRESET_ROUTES[0].waypoints);
+  const [routeActivePoints, setRouteActivePoints] = useState<RouteSamplePoint[] | null>(null);
+  const [selectedRouteDeparture, setSelectedRouteDeparture] = useState<string | null>(null);
+  const [routeActiveTimeMs, setRouteActiveTimeMs] = useState<number | null>(null);
+  const [isAddingWaypoints, setIsAddingWaypoints] = useState(false);
+  const [, setRouteResult] = useState<RouteResponse | null>(null);
+
+  const handleAddWaypoint = useCallback((lat: number, lon: number) => {
+    setRouteWaypoints((prev) => [...prev, { lat, lon, name: `WP ${prev.length + 1}` }]);
+  }, []);
+
+  const handleSelectRouteDeparture = useCallback((depUtc: string, points: RouteSamplePoint[]) => {
+    setSelectedRouteDeparture(depUtc);
+    setRouteActivePoints(points);
+  }, []);
   const [reported, setReported] = useState<ReportedPattern | null>(null);
   const [reportedLoading, setReportedLoading] = useState(false);
   const [reportedError, setReportedError] = useState("");
@@ -666,6 +684,11 @@ export default function ExposureConsole() {
               selectedSatellite={selectedSatellite}
               onSelectSatellite={setSelectedSatellite}
               onPickLocation={handlePickLocation}
+              routeMode={analyticsOpen && analyticsTab === "route"}
+              routeWaypoints={routeWaypoints}
+              routePoints={routeActivePoints}
+              routeActiveTimeMs={routeActiveTimeMs}
+              onAddWaypoint={handleAddWaypoint}
             />
             {positionLoading && <div className="map-toast skeleton">Propagating public orbit ephemeris…</div>}
             {positionError && (
@@ -956,6 +979,13 @@ export default function ExposureConsole() {
               >
                 Sindoor pattern
               </button>
+              <button
+                role="tab"
+                aria-selected={analyticsTab === "route"}
+                onClick={() => setAnalyticsTab("route")}
+              >
+                Route planner
+              </button>
             </div>
 
             {analyticsTab === "impact" ? (
@@ -1010,7 +1040,7 @@ export default function ExposureConsole() {
                   Impact counts are computed deterministically by the backend engine; no client-side estimations.
                 </p>
               </>
-            ) : (
+            ) : analyticsTab === "reported" ? (
               <section className="reported-content">
                 <h3>{reported?.title ?? "Reported pattern: Operation Sindoor (May 2025)"}</h3>
                 {reported?.note && <p className="reported-note">{reported.note}</p>}
@@ -1061,6 +1091,18 @@ export default function ExposureConsole() {
                     </article>
                   ))}
               </section>
+            ) : (
+              <RoutePlannerPanel
+                timezone={timezone}
+                onSelectDeparture={handleSelectRouteDeparture}
+                selectedDepartureUtc={selectedRouteDeparture}
+                onTimeScrub={setRouteActiveTimeMs}
+                routeWaypoints={routeWaypoints}
+                setRouteWaypoints={setRouteWaypoints}
+                isAddingWaypoints={isAddingWaypoints}
+                setIsAddingWaypoints={setIsAddingWaypoints}
+                onRouteResultChange={setRouteResult}
+              />
             )}
           </aside>
         </div>
@@ -1094,6 +1136,9 @@ export default function ExposureConsole() {
             </p>
             <p>
               <strong>Safety boundary:</strong> CHHAYA is an educational, transparent prototype. It contains no operational military surveillance analysis, real target tracking, or tactical route optimization.
+            </p>
+            <p>
+              <strong>Route exposure planner:</strong> Routes and waypoints are modeled purely for in-session geometric line-of-sight exposure analysis against public satellite catalogs and public cloud forecasts to evaluate alternative departure times. User waypoints and coordinates are processed entirely in memory and are never stored or logged. No real military corridors, forward bases, or tactical installations are modeled or referenced.
             </p>
             <p>
               <strong>Uncertainty:</strong> TLE drift increases over time (modeled at ~2.0 km/day drift). Badges (<em>Computed</em>, <em>Estimated</em>, <em>Unverified</em>) convey source pedigree, not statistical confidence bounds.

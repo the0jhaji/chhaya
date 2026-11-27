@@ -19,6 +19,62 @@ export const OFFLINE_DEMO_SITES: DemoSite[] = [
   { id: "pelagic-demo", name: "Pelagic ocean demo", lat: -34.0, lon: 42.0, note: "Fictional location · Indian Ocean" },
 ];
 
+export type PresetRoute = {
+  id: string;
+  name: string;
+  description: string;
+  waypoints: { lat: number; lon: number; name?: string }[];
+};
+
+export const PRESET_ROUTES: PresetRoute[] = [
+  {
+    id: "delhi-jaipur",
+    name: "Delhi → Jaipur",
+    description: "National Highway 48 · ~260 km",
+    waypoints: [
+      { lat: 28.6139, lon: 77.2090, name: "Delhi" },
+      { lat: 26.9124, lon: 75.7873, name: "Jaipur" },
+    ],
+  },
+  {
+    id: "mumbai-pune",
+    name: "Mumbai → Pune",
+    description: "Mumbai-Pune Expressway · ~150 km",
+    waypoints: [
+      { lat: 19.0760, lon: 72.8777, name: "Mumbai" },
+      { lat: 18.5204, lon: 73.8567, name: "Pune" },
+    ],
+  },
+  {
+    id: "chennai-bengaluru",
+    name: "Chennai → Bengaluru",
+    description: "NH48 / Coromandel to Deccan · ~340 km",
+    waypoints: [
+      { lat: 13.0827, lon: 80.2707, name: "Chennai" },
+      { lat: 12.9716, lon: 77.5946, name: "Bengaluru" },
+    ],
+  },
+  {
+    id: "kolkata-durgapur",
+    name: "Kolkata → Durgapur",
+    description: "NH19 / Grand Trunk Road · ~170 km",
+    waypoints: [
+      { lat: 22.5726, lon: 88.3639, name: "Kolkata" },
+      { lat: 23.5204, lon: 87.3119, name: "Durgapur" },
+    ],
+  },
+  {
+    id: "guwahati-shillong",
+    name: "Guwahati → Shillong",
+    description: "GS Road / Brahmaputra to Khasi Hills · ~100 km",
+    waypoints: [
+      { lat: 26.1445, lon: 91.7362, name: "Guwahati" },
+      { lat: 25.5788, lon: 91.8933, name: "Shillong" },
+    ],
+  },
+];
+
+
 export type TimezoneMode = "IST" | "UTC";
 
 export function countdown(target: string | null | undefined, nowMs: number): string {

@@ -2,7 +2,7 @@
 
 import "cesium/Build/Cesium/Widgets/widgets.css";
 import { useEffect, useRef, useState } from "react";
-import type { ChhayaPositions } from "@/lib/types";
+import type { ChhayaPositions, RouteSamplePoint, RouteWaypoint } from "@/lib/types";
 
 type DemoSite = { id: string; name: string; lat: number; lon: number; note: string };
 type Risk = "HIGH" | "MEDIUM" | "LOW" | "EMISSION" | "QUIET";
@@ -14,6 +14,11 @@ type Props = {
   selectedSatellite: string;
   onSelectSatellite: (name: string) => void;
   onPickLocation?: (lat: number, lon: number) => void;
+  routeMode?: boolean;
+  routeWaypoints?: RouteWaypoint[] | null;
+  routePoints?: RouteSamplePoint[] | null;
+  routeActiveTimeMs?: number | null;
+  onAddWaypoint?: (lat: number, lon: number) => void;
 };
 
 type CesiumNamespace = typeof import("cesium");
@@ -24,9 +29,40 @@ const sensorColor: Record<string, string> = {
   RF: "#b49bd2",
 };
 
+const riskColorMap: Record<Risk, string> = {
+  HIGH: "#d36b4f",
+  MEDIUM: "#e8ad4a",
+  EMISSION: "#b49bd2",
+  LOW: "#79b8cc",
+  QUIET: "#70b58b",
+};
+
 function siteColor(Cesium: CesiumNamespace, risk: Risk) {
   const color = risk === "HIGH" ? "#d36b4f" : risk === "MEDIUM" || risk === "EMISSION" ? "#e8ad4a" : "#70b58b";
   return Cesium.Color.fromCssColorString(color);
+}
+
+function getVehiclePosition(points: RouteSamplePoint[], timeMs: number): { lat: number; lon: number } | null {
+  if (!points || points.length === 0) return null;
+  if (points.length === 1) return { lat: points[0].lat, lon: points[0].lon };
+  const tStart = new Date(points[0].eta_utc).getTime();
+  const tEnd = new Date(points[points.length - 1].eta_utc).getTime();
+  if (timeMs <= tStart) return { lat: points[0].lat, lon: points[0].lon };
+  if (timeMs >= tEnd) return { lat: points[points.length - 1].lat, lon: points[points.length - 1].lon };
+
+  for (let i = 0; i < points.length - 1; i++) {
+    const t0 = new Date(points[i].eta_utc).getTime();
+    const t1 = new Date(points[i + 1].eta_utc).getTime();
+    if (timeMs >= t0 && timeMs <= t1) {
+      const span = t1 - t0;
+      const frac = span > 0 ? (timeMs - t0) / span : 0;
+      return {
+        lat: points[i].lat + frac * (points[i + 1].lat - points[i].lat),
+        lon: points[i].lon + frac * (points[i + 1].lon - points[i].lon),
+      };
+    }
+  }
+  return { lat: points[points.length - 1].lat, lon: points[points.length - 1].lon };
 }
 
 export default function ExposureGlobe({
@@ -37,22 +73,27 @@ export default function ExposureGlobe({
   selectedSatellite,
   onSelectSatellite,
   onPickLocation,
+  routeMode,
+  routeWaypoints,
+  routePoints,
+  routeActiveTimeMs,
+  onAddWaypoint,
 }: Props) {
   const containerRef = useRef<HTMLDivElement>(null);
   const viewerRef = useRef<import("cesium").Viewer | null>(null);
   const cesiumRef = useRef<CesiumNamespace | null>(null);
-  const callbacksRef = useRef({ onSelectSatellite, onPickLocation });
-  const propsRef = useRef({ risk, selectedTimeMs });
+  const callbacksRef = useRef({ onSelectSatellite, onPickLocation, onAddWaypoint, routeMode });
+  const propsRef = useRef({ risk, selectedTimeMs, routeActiveTimeMs });
   const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
   const [error, setError] = useState("");
 
   useEffect(() => {
-    callbacksRef.current = { onSelectSatellite, onPickLocation };
-  }, [onSelectSatellite, onPickLocation]);
+    callbacksRef.current = { onSelectSatellite, onPickLocation, onAddWaypoint, routeMode };
+  }, [onSelectSatellite, onPickLocation, onAddWaypoint, routeMode]);
 
   useEffect(() => {
-    propsRef.current = { risk, selectedTimeMs };
-  }, [risk, selectedTimeMs]);
+    propsRef.current = { risk, selectedTimeMs, routeActiveTimeMs };
+  }, [risk, selectedTimeMs, routeActiveTimeMs]);
 
   useEffect(() => {
     const container = containerRef.current;
@@ -127,7 +168,11 @@ export default function ExposureGlobe({
               const lat = Cesium.Math.toDegrees(cartographic.latitude);
               const lon = Cesium.Math.toDegrees(cartographic.longitude);
               if (Number.isFinite(lat) && Number.isFinite(lon)) {
-                callbacksRef.current.onPickLocation?.(Number(lat.toFixed(4)), Number(lon.toFixed(4)));
+                if (callbacksRef.current.routeMode && callbacksRef.current.onAddWaypoint) {
+                  callbacksRef.current.onAddWaypoint(Number(lat.toFixed(4)), Number(lon.toFixed(4)));
+                } else {
+                  callbacksRef.current.onPickLocation?.(Number(lat.toFixed(4)), Number(lon.toFixed(4)));
+                }
               }
             }
           }
@@ -146,6 +191,7 @@ export default function ExposureGlobe({
     }
 
     void mount();
+
     return () => {
       cancelled = true;
       if (viewerRef.current && tickListener) {
@@ -158,32 +204,40 @@ export default function ExposureGlobe({
     };
   }, []);
 
+  // Update entities (site, satellites, route)
   useEffect(() => {
     const viewer = viewerRef.current;
     const Cesium = cesiumRef.current;
     if (!viewer || !Cesium || status !== "ready") return;
     viewer.entities.removeAll();
 
-    const marker = siteColor(Cesium, propsRef.current.risk);
-    viewer.entities.add({
-      id: "demo-site",
-      name: `${site.name} · Site Reference`,
-      position: Cesium.Cartesian3.fromDegrees(site.lon, site.lat, 0),
-      point: { pixelSize: 13, color: marker, outlineColor: Cesium.Color.WHITE, outlineWidth: 2, disableDepthTestDistance: 0 },
-      label: {
-        text: site.name,
-        font: "bold 13px Segoe UI, sans-serif",
-        fillColor: Cesium.Color.WHITE,
-        outlineColor: Cesium.Color.BLACK,
-        outlineWidth: 3,
-        style: Cesium.LabelStyle.FILL_AND_OUTLINE,
-        pixelOffset: new Cesium.Cartesian2(0, -24),
-        distanceDisplayCondition: new Cesium.DistanceDisplayCondition(0, 35_000_000),
-        disableDepthTestDistance: 0,
-      },
-    });
+    // 1. Site Marker (when not exclusively viewing a route)
+    if (!routeMode) {
+      const marker = siteColor(Cesium, propsRef.current.risk);
+      viewer.entities.add({
+        id: "demo-site",
+        name: `${site.name} · Site Reference`,
+        position: Cesium.Cartesian3.fromDegrees(site.lon, site.lat, 0),
+        point: { pixelSize: 13, color: marker, outlineColor: Cesium.Color.WHITE, outlineWidth: 2, disableDepthTestDistance: 0 },
+        label: {
+          text: site.name,
+          font: "bold 13px Segoe UI, sans-serif",
+          fillColor: Cesium.Color.WHITE,
+          outlineColor: Cesium.Color.BLACK,
+          outlineWidth: 3,
+          style: Cesium.LabelStyle.FILL_AND_OUTLINE,
+          pixelOffset: new Cesium.Cartesian2(0, -24),
+          distanceDisplayCondition: new Cesium.DistanceDisplayCondition(0, 35_000_000),
+          disableDepthTestDistance: 0,
+        },
+      });
+    }
 
-    const candidatePositions: import("cesium").Cartesian3[] = [Cesium.Cartesian3.fromDegrees(site.lon, site.lat, 0)];
+    // 2. Satellite Orbits and Positions
+    const candidatePositions: import("cesium").Cartesian3[] = routeMode
+      ? []
+      : [Cesium.Cartesian3.fromDegrees(site.lon, site.lat, 0)];
+
     for (const sat of positions?.satellites ?? []) {
       if (sat.track.length < 2) continue;
       const property = new Cesium.SampledPositionProperty();
@@ -231,39 +285,149 @@ export default function ExposureGlobe({
           material: color.withAlpha(0.55),
         },
       });
-      if (sat.track.length) {
-        const nearest = [...sat.track].sort((a, b) => {
-          const da = Math.hypot(a[1] - site.lat, (a[2] - site.lon) * Math.cos(site.lat * Math.PI / 180));
-          const db = Math.hypot(b[1] - site.lat, (b[2] - site.lon) * Math.cos(site.lat * Math.PI / 180));
-          return da - db;
-        })[0];
-        candidatePositions.push(Cesium.Cartesian3.fromDegrees(nearest[2], nearest[1], nearest[3]));
+    }
+
+    // 3. Route Rendering (when routeMode is true or routeWaypoints / routePoints provided)
+    const routeCartesians: import("cesium").Cartesian3[] = [];
+    if (routeMode && routePoints && routePoints.length >= 2) {
+      // Draw colored segments between consecutive sample points
+      for (let i = 0; i < routePoints.length - 1; i++) {
+        const p1 = routePoints[i];
+        const p2 = routePoints[i + 1];
+        const pos1 = Cesium.Cartesian3.fromDegrees(p1.lon, p1.lat, 10);
+        const pos2 = Cesium.Cartesian3.fromDegrees(p2.lon, p2.lat, 10);
+        routeCartesians.push(pos1, pos2);
+
+        // Segment risk is the worst risk between the two endpoints
+        const segRisk = p1.exposure >= p2.exposure ? p1.risk : p2.risk;
+        const segColor = Cesium.Color.fromCssColorString(riskColorMap[segRisk] ?? "#70b58b");
+
+        viewer.entities.add({
+          id: `route-seg-${i}`,
+          name: `Route segment ${i + 1}: ${p1.cum_dist_km} - ${p2.cum_dist_km} km (${segRisk})`,
+          polyline: {
+            positions: [pos1, pos2],
+            width: 4.5,
+            material: segColor,
+          },
+        });
+      }
+
+      // Draw sample points along the route
+      routePoints.forEach((pt) => {
+        viewer.entities.add({
+          id: `route-pt-${pt.index}`,
+          position: Cesium.Cartesian3.fromDegrees(pt.lon, pt.lat, 15),
+          point: {
+            pixelSize: 6,
+            color: Cesium.Color.fromCssColorString(riskColorMap[pt.risk] ?? "#70b58b"),
+            outlineColor: Cesium.Color.WHITE,
+            outlineWidth: 1,
+            disableDepthTestDistance: 0,
+          },
+        });
+      });
+
+      // Start and End terminal markers
+      const startPt = routePoints[0];
+      const endPt = routePoints[routePoints.length - 1];
+
+      viewer.entities.add({
+        id: "route-start",
+        name: "Route Start",
+        position: Cesium.Cartesian3.fromDegrees(startPt.lon, startPt.lat, 20),
+        point: { pixelSize: 12, color: Cesium.Color.fromCssColorString("#70b58b"), outlineColor: Cesium.Color.WHITE, outlineWidth: 2, disableDepthTestDistance: 0 },
+        label: {
+          text: "Start",
+          font: "bold 12px Segoe UI, sans-serif",
+          fillColor: Cesium.Color.WHITE,
+          outlineColor: Cesium.Color.BLACK,
+          outlineWidth: 2,
+          style: Cesium.LabelStyle.FILL_AND_OUTLINE,
+          pixelOffset: new Cesium.Cartesian2(0, -20),
+          disableDepthTestDistance: 0,
+        },
+      });
+
+      viewer.entities.add({
+        id: "route-dest",
+        name: "Route Destination",
+        position: Cesium.Cartesian3.fromDegrees(endPt.lon, endPt.lat, 20),
+        point: { pixelSize: 12, color: Cesium.Color.fromCssColorString("#d36b4f"), outlineColor: Cesium.Color.WHITE, outlineWidth: 2, disableDepthTestDistance: 0 },
+        label: {
+          text: "Destination",
+          font: "bold 12px Segoe UI, sans-serif",
+          fillColor: Cesium.Color.WHITE,
+          outlineColor: Cesium.Color.BLACK,
+          outlineWidth: 2,
+          style: Cesium.LabelStyle.FILL_AND_OUTLINE,
+          pixelOffset: new Cesium.Cartesian2(0, -20),
+          disableDepthTestDistance: 0,
+        },
+      });
+
+      // Camera view on the route
+      if (routeCartesians.length > 0) {
+        const sphere = Cesium.BoundingSphere.fromPoints(routeCartesians);
+        viewer.camera.flyToBoundingSphere(sphere, {
+          duration: 0.8,
+          offset: new Cesium.HeadingPitchRange(0, -Math.PI / 2.7, Math.max(sphere.radius * 3.0, 350_000)),
+        });
+      }
+    } else if (routeMode && routeWaypoints && routeWaypoints.length >= 2) {
+      // Waypoint outline before calculation completes
+      const wpCartesians = routeWaypoints.map((wp) => Cesium.Cartesian3.fromDegrees(wp.lon, wp.lat, 10));
+      viewer.entities.add({
+        id: "route-waypoint-line",
+        polyline: {
+          positions: wpCartesians,
+          width: 3.0,
+          material: Cesium.Color.fromCssColorString("#798b9c").withAlpha(0.7),
+        },
+      });
+      routeWaypoints.forEach((wp, idx) => {
+        viewer.entities.add({
+          id: `route-wp-${idx}`,
+          position: Cesium.Cartesian3.fromDegrees(wp.lon, wp.lat, 15),
+          point: { pixelSize: 8, color: Cesium.Color.CYAN, outlineColor: Cesium.Color.BLACK, outlineWidth: 1 },
+          label: {
+            text: wp.name ?? `WP ${idx + 1}`,
+            font: "11px Segoe UI, sans-serif",
+            fillColor: Cesium.Color.WHITE,
+            pixelOffset: new Cesium.Cartesian2(0, -16),
+          },
+        });
+      });
+      const sphere = Cesium.BoundingSphere.fromPoints(wpCartesians);
+      viewer.camera.flyToBoundingSphere(sphere, {
+        duration: 0.8,
+        offset: new Cesium.HeadingPitchRange(0, -Math.PI / 2.7, Math.max(sphere.radius * 3.0, 350_000)),
+      });
+    } else {
+      // Default Camera centering on single site
+      if (candidatePositions.length > 0) {
+        const sphere = Cesium.BoundingSphere.fromPoints(candidatePositions);
+        viewer.camera.flyToBoundingSphere(sphere, {
+          duration: 0.7,
+          offset: new Cesium.HeadingPitchRange(0, -Math.PI / 2.6, Math.max(sphere.radius * 3.5, 1_200_000)),
+        });
       }
     }
 
-    const nearby = candidatePositions
-      .slice(1)
-      .sort((a, b) => Cesium.Cartesian3.distance(candidatePositions[0], a) - Cesium.Cartesian3.distance(candidatePositions[0], b))[0];
-    const cameraPoints = nearby && Cesium.Cartesian3.distance(candidatePositions[0], nearby) < 5_000_000
-      ? [candidatePositions[0], nearby]
-      : [candidatePositions[0]];
-    const sphere = Cesium.BoundingSphere.fromPoints(cameraPoints);
-    viewer.camera.flyToBoundingSphere(sphere, {
-      duration: 0.7,
-      offset: new Cesium.HeadingPitchRange(0, -Math.PI / 2.6, Math.max(sphere.radius * 3.5, 1_200_000)),
-    });
     viewer.scene.requestRender();
-  }, [site, positions, status]);
+  }, [site, positions, status, routeMode, routeWaypoints, routePoints]);
 
+  // Update site risk marker color (when in site mode)
   useEffect(() => {
     const viewer = viewerRef.current;
     const Cesium = cesiumRef.current;
-    if (!viewer || !Cesium || status !== "ready") return;
+    if (!viewer || !Cesium || status !== "ready" || routeMode) return;
     const entity = viewer.entities.getById("demo-site");
     if (entity?.point) entity.point.color = new Cesium.ConstantProperty(siteColor(Cesium, risk));
     viewer.scene.requestRender();
-  }, [risk, status]);
+  }, [risk, status, routeMode]);
 
+  // Update selected satellite highlight
   useEffect(() => {
     const viewer = viewerRef.current;
     if (!viewer || status !== "ready") return;
@@ -275,14 +439,65 @@ export default function ExposureGlobe({
     viewer.scene.requestRender();
   }, [selectedSatellite, status]);
 
+  // Update vehicle scrubber marker along route
   useEffect(() => {
     const viewer = viewerRef.current;
     const Cesium = cesiumRef.current;
     if (!viewer || !Cesium || status !== "ready") return;
-    // Update current simulation time if user scrubbed
+
+    if (!routeMode || !routePoints || routePoints.length < 2 || !routeActiveTimeMs) {
+      viewer.entities.removeById("route-vehicle");
+      viewer.scene.requestRender();
+      return;
+    }
+
+    const pos = getVehiclePosition(routePoints, routeActiveTimeMs);
+    if (!pos) {
+      viewer.entities.removeById("route-vehicle");
+      viewer.scene.requestRender();
+      return;
+    }
+
+    const vCart = Cesium.Cartesian3.fromDegrees(pos.lon, pos.lat, 25);
+    const existing = viewer.entities.getById("route-vehicle");
+    if (existing) {
+      existing.position = new Cesium.ConstantPositionProperty(vCart);
+    } else {
+      viewer.entities.add({
+        id: "route-vehicle",
+        name: "Vehicle in Transit",
+        position: vCart,
+        point: {
+          pixelSize: 14,
+          color: Cesium.Color.fromCssColorString("#00e5ff"),
+          outlineColor: Cesium.Color.WHITE,
+          outlineWidth: 2,
+          disableDepthTestDistance: 0,
+        },
+        label: {
+          text: "Vehicle",
+          font: "bold 11px Segoe UI, sans-serif",
+          fillColor: Cesium.Color.fromCssColorString("#00e5ff"),
+          outlineColor: Cesium.Color.BLACK,
+          outlineWidth: 2,
+          style: Cesium.LabelStyle.FILL_AND_OUTLINE,
+          pixelOffset: new Cesium.Cartesian2(0, -22),
+          disableDepthTestDistance: 0,
+        },
+      });
+    }
+
+    viewer.scene.requestRender();
+  }, [routeMode, routePoints, routeActiveTimeMs, status]);
+
+  // Update current simulation time if user scrubbed on main timeline
+  useEffect(() => {
+    const viewer = viewerRef.current;
+    const Cesium = cesiumRef.current;
+    if (!viewer || !Cesium || status !== "ready" || routeMode) return;
     viewer.clock.currentTime = Cesium.JulianDate.fromDate(new Date(selectedTimeMs));
     viewer.scene.requestRender();
-  }, [selectedTimeMs, status]);
+  }, [selectedTimeMs, status, routeMode]);
 
   return (
     <section className="orbit-globe" aria-label="Satellite orbit tracking and access window demonstration">
@@ -291,8 +506,20 @@ export default function ExposureGlobe({
       {status === "error" ? <div className="orbit-globe-state orbit-globe-error" role="alert">Globe unavailable: {error}</div> : null}
       {positions?.satellites.length === 0 ? <div className="orbit-globe-hint">No orbit tracks available. Check backend connection.</div> : null}
       <div className="orbit-globe-legend" aria-label="Sensor colours">
-        {Object.entries(sensorColor).map(([sensor, color]) => <span key={sensor}><i style={{ background: color }} />{sensor}</span>)}
-        <span className="legend-hint">· Click anywhere on globe to analyze location</span>
+        {routeMode ? (
+          <>
+            <span><i style={{ background: riskColorMap.HIGH }} />HIGH</span>
+            <span><i style={{ background: riskColorMap.MEDIUM }} />MED</span>
+            <span><i style={{ background: riskColorMap.LOW }} />LOW</span>
+            <span><i style={{ background: riskColorMap.QUIET }} />QUIET</span>
+            <span className="legend-hint">· Route planner active (segments coloured by exposure)</span>
+          </>
+        ) : (
+          <>
+            {Object.entries(sensorColor).map(([sensor, color]) => <span key={sensor}><i style={{ background: color }} />{sensor}</span>)}
+            <span className="legend-hint">· Click anywhere on globe to analyze location</span>
+          </>
+        )}
       </div>
     </section>
   );
