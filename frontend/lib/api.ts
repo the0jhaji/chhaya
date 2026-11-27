@@ -1,4 +1,4 @@
-import type { Briefing, ChhayaBriefCheck, ChhayaExposure, ChhayaPositions, QuestionAnswer, RunOptions, Scenario, ScenarioSummary, SimulationResult } from "@/lib/types";
+import type { Briefing, ChhayaAskResponse, ChhayaBriefCheck, ChhayaExposure, ChhayaPositions, QuestionAnswer, ReportedPattern, RunOptions, Scenario, ScenarioSummary, SimulationResult } from "@/lib/types";
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8000";
 
@@ -111,4 +111,15 @@ export function checkChhayaBrief(result: ChhayaExposure) {
     method: "POST",
     body: JSON.stringify({ result }),
   });
+}
+
+export function askChhaya(question: string, result: ChhayaExposure) {
+  return request<ChhayaAskResponse>("/chhaya/ask", {
+    method: "POST",
+    body: JSON.stringify({ question, result }),
+  });
+}
+
+export function getReportedPattern() {
+  return request<ReportedPattern>("/chhaya/reported-pattern");
 }

@@ -165,12 +165,46 @@ export type ChhayaExposure = {
   next_quiet_window: { start_utc: string; end_utc: string } | null;
   next_high_exposure_utc: string | null;
   windows: ChhayaWindow[];
+  impact?: ChhayaImpact;
   freshness: {
     tles: { satellite: string; tle_age_days: number; source: string }[];
     cloud_source: string;
   };
   skipped: string[];
   disclaimer: string;
+};
+
+export type ChhayaImpact = {
+  hours_analysed: number;
+  optical_passes: number;
+  optical_usable_under_forecast_cloud: number;
+  optical_limited_by_night_or_cloud: number;
+  sar_passes: number;
+  rf_sensing_passes: number;
+  quiet_window_hours: number;
+  exposure_score: number;
+  note: string;
+};
+
+export type ChhayaAskResponse = {
+  answer: string;
+  intent: string;
+  data: Record<string, unknown>;
+  disclaimer: string;
+  source?: string;
+  grounded?: boolean;
+};
+
+export type ReportedPattern = {
+  title: string;
+  status: string;
+  note: string;
+  items: {
+    id: string;
+    claim: string;
+    sources: { name: string; url: string }[];
+    catalog_match: string[];
+  }[];
 };
 
 export type ChhayaSatellite = {

@@ -2,8 +2,8 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
-import { analyzeDemoSite, checkChhayaBrief, getChhayaPositions } from "@/lib/api";
-import type { ChhayaBriefCheck, ChhayaExposure, ChhayaPositions, ChhayaWindow } from "@/lib/types";
+import { analyzeDemoSite, askChhaya, checkChhayaBrief, getChhayaPositions, getReportedPattern } from "@/lib/api";
+import type { ChhayaAskResponse, ChhayaBriefCheck, ChhayaExposure, ChhayaPositions, ChhayaWindow, ReportedPattern } from "@/lib/types";
 import { countdown, DEMO_SITES, type DemoSite, utcLabel } from "@/lib/chhaya-demo";
 import SimulationConsole from "@/components/SimulationConsole";
 
@@ -85,11 +85,18 @@ export default function ExposureConsole() {
   const [selectedMs, setSelectedMs] = useState(Date.now());
   const [selectedSatellite, setSelectedSatellite] = useState("");
   const [question, setQuestion] = useState("");
-  const [conversation, setConversation] = useState<{ q: string; a: string }[]>([]);
+  const [conversation, setConversation] = useState<{ q: string; response: ChhayaAskResponse }[]>([]);
+  const [askLoading, setAskLoading] = useState(false);
+  const [askError, setAskError] = useState("");
   const [analyticsOpen, setAnalyticsOpen] = useState(false);
+  const [analyticsTab, setAnalyticsTab] = useState<"impact" | "reported">("impact");
+  const [reported, setReported] = useState<ReportedPattern | null>(null);
+  const [reportedLoading, setReportedLoading] = useState(false);
+  const [reportedError, setReportedError] = useState("");
   const [aboutOpen, setAboutOpen] = useState(false);
   const [offline, setOffline] = useState(false);
   const requestId = useRef(0);
+  const askRequestId = useRef(0);
 
   useEffect(() => {
     const id = window.setInterval(() => setNowMs(Date.now()), 1000);
@@ -98,6 +105,8 @@ export default function ExposureConsole() {
 
   const load = useCallback(async (nextSite: DemoSite, nextHours: number, nextEmitting: boolean) => {
     const id = ++requestId.current;
+    askRequestId.current += 1;
+    setAskLoading(false); setAskError("");
     setLoading(true); setPositionLoading(true); setError(""); setPositionError(""); setBriefError("");
     setResult(null); setPositions(null); setBrief(null); setConversation([]); setSelectedSatellite("");
     try {
@@ -136,26 +145,34 @@ export default function ExposureConsole() {
   const risk = useMemo(() => currentRisk(result, selectedMs), [result, selectedMs]);
   const nextHigh = result?.next_high_exposure_utc ?? null;
   const windowCount = result?.windows.length ?? 0;
-  const ask = () => {
-    const q = question.trim();
+  const ask = async (suggested?: string) => {
+    const q = (suggested ?? question).trim();
     if (!q || !result) return;
-    let a: string;
-    const low = q.toLowerCase();
-    if (/(event|occur|happen|window|pass)/.test(low)) {
-      a = result.windows.length
-        ? `The modeled result contains ${result.windows.length} pass windows in this ${result.hours}-hour horizon. The listed times are calculated windows from the public orbit inputs; they do not establish actual observation or tasking.`
-        : "No pass windows are available in this result. The backend may have skipped one or more catalog entries; check the freshness and skipped-source details.";
-    } else if (/(score|risk|exposure|metric)/.test(low)) {
-      a = `The backend calculated an exposure score of ${result.exposure_score}/100 for the selected fictional site over ${result.hours} hours. It is a model output, not a measured real-world exposure or validated probability.`;
-    } else if (/(entity|satellite|compare|sensor)/.test(low)) {
-      const names = [...new Set(result.windows.map((w) => `${w.satellite} (${w.sensor})`))];
-      a = names.length ? `The result includes: ${names.join(", ")}. Window counts and labels are model-derived; this dataset does not show tasking or confirm observation.` : "No satellite windows are present in the available result, so a comparison cannot be grounded.";
-    } else if (/(limit|uncertain|confidence|source)/.test(low)) {
-      a = `${result.disclaimer} TLE freshness and source labels are shown below. Confidence badges describe computation/source status and are not statistical confidence intervals.`;
-    } else {
-      a = "This view only answers from the selected demo analysis. Available fields are the modeled score, pass windows, their sensors and labels, public-source freshness, and the stated limitations. This result does not contain that requested detail.";
+    const id = ++askRequestId.current;
+    const resultRequestId = requestId.current;
+    setAskLoading(true); setAskError("");
+    try {
+      const response = await askChhaya(q, result);
+      if (id !== askRequestId.current || resultRequestId !== requestId.current) return;
+      setConversation((items) => [...items, { q, response }]);
+      if (!suggested) setQuestion("");
+    } catch (cause) {
+      if (id === askRequestId.current && resultRequestId === requestId.current) {
+        setAskError(cause instanceof Error ? cause.message : "The contextual answer is unavailable.");
+      }
+    } finally {
+      if (id === askRequestId.current) setAskLoading(false);
     }
-    setConversation((items) => [...items, { q, a }]); setQuestion("");
+  };
+
+  const openAnalytics = () => { setAnalyticsOpen(true); setAnalyticsTab("impact"); };
+  const showReported = async () => {
+    setAnalyticsOpen(true); setAnalyticsTab("reported");
+    if (reported || reportedLoading) return;
+    setReportedLoading(true); setReportedError("");
+    try { setReported(await getReportedPattern()); }
+    catch (cause) { setReportedError(cause instanceof Error ? cause.message : "Reported pattern is unavailable."); }
+    finally { setReportedLoading(false); }
   };
 
   if (offline) return <div className="offline-shell"><div className="offline-head"><strong>CHHAYA · Offline synthetic scenarios</strong><button onClick={() => setOffline(false)}>Return to public-orbit demo</button></div><SimulationConsole /></div>;
@@ -167,14 +184,14 @@ export default function ExposureConsole() {
       <div className="top-countdown"><small>NEXT MODELED QUIET WINDOW</small><strong>{countdown(result?.next_quiet_window?.start_utc, nowMs)}</strong><span>{result?.next_quiet_window ? utcLabel(result.next_quiet_window.start_utc) : "No interval returned"}</span></div>
       <div className="top-countdown"><small>NEXT HIGH EXPOSURE · MODELLED</small><strong>{countdown(nextHigh, nowMs)}</strong><span>{nextHigh ? utcLabel(nextHigh) : "No high window returned"}</span></div>
       <div className="score-block"><small>EXPOSURE SCORE</small><strong>{result ? `${result.exposure_score}` : "—"}<em>/100</em></strong><span>Calculated · simulated</span></div>
-      <div className="top-actions"><span className={`data-badge ${loading || positionLoading ? "cached" : "live"}`}>{loading || positionLoading ? "LOADING" : "LIVE"}</span><button onClick={() => setOffline(true)}>Synthetic mode</button><button onClick={() => setAnalyticsOpen(true)}>Analytics</button><button aria-label="About and limitations" onClick={() => setAboutOpen(true)}>About</button></div>
+      <div className="top-actions"><span className={`data-badge ${loading || positionLoading ? "cached" : "live"}`}>{loading || positionLoading ? "LOADING" : "LIVE"}</span><button onClick={() => setOffline(true)}>Synthetic mode</button><button onClick={openAnalytics}>Analytics</button><button onClick={() => void showReported()}>Reported pattern</button><button aria-label="About and limitations" onClick={() => setAboutOpen(true)}>About</button></div>
     </header>
     <div className="demo-banner"><span>DEMO ONLY</span> Public orbit geometry is shown over fictional ocean coordinates. Modeled visibility cannot establish actual observation or tasking.</div>
     <section className="exposure-workspace">
       <aside className="site-panel">
         <div className="section-title"><div><small>SCENARIO INPUT</small><h2>Demo site</h2></div><span className="pill">FICTIONAL</span></div>
         <label className="control-label">Preset location<select value={site.id} onChange={(event) => setSite(DEMO_SITES.find((s) => s.id === event.target.value) ?? DEMO_SITES[0])}>{DEMO_SITES.map((preset) => <option key={preset.id} value={preset.id}>{preset.name}</option>)}</select></label>
-        <div className="coord-row"><label className="control-label">Latitude<input readOnly value={`${site.lat.toFixed(3)}°`} /></label><label className="control-label">Longitude<input readOnly value={`${site.lon.toFixed(3)}°`} /></label></div>
+        <div className="coord-row"><label className="control-label">Latitude<input readOnly value={`${site.lat.toFixed(4)}°`} /></label><label className="control-label">Longitude<input readOnly value={`${site.lon.toFixed(4)}°`} /></label></div>
         <label className="control-label">Forecast horizon<select value={hours} onChange={(event) => setHours(Number(event.target.value))}><option value={24}>24 hours</option><option value={48}>48 hours</option><option value={72}>72 hours</option></select></label>
         <label className="toggle-row"><span><strong>RF-emitting demo input</strong><small>Controls the model flag only</small></span><input type="checkbox" checked={emitting} onChange={(event) => setEmitting(event.target.checked)} /></label>
         <div className="site-coordinates"><small>FIXED DUMMY COORDINATES</small><p>{site.note}</p><span>{site.lat.toFixed(3)}, {site.lon.toFixed(3)}</span></div>
@@ -206,13 +223,14 @@ export default function ExposureConsole() {
           {briefError && <p className="inline-error" role="alert">Briefing unavailable: {briefError}</p>}
           {!brief && !briefError && <p className="inline-state">{loading ? "Waiting for analysis…" : "Loading result-grounded briefing…"}</p>}
           {brief && <><p className="brief-copy">{brief.brief}</p><p className="template-note">Grounded · deterministic rule-based template. This endpoint is not generating Groq text.</p><button className="text-button" disabled={loading} onClick={() => void load(site, hours, emitting)}>Regenerate briefing</button></>}
-          <h3>Ask about this result</h3><form className="question-form" onSubmit={(event) => { event.preventDefault(); ask(); }}><input value={question} onChange={(event) => setQuestion(event.target.value)} placeholder="Ask about metrics, windows, or limits…" aria-label="Ask a question about this simulation" disabled={!result} /><button disabled={!result || !question.trim()}>Ask</button></form>
-          <div className="conversation" aria-live="polite">{conversation.map((item, index) => <article key={`${index}-${item.q}`}><strong>You · {item.q}</strong><p>{item.a}</p><small>Grounded to selected backend result</small></article>)}</div>
+          <h3>Ask about this result <span className="engine-badge">ENGINE</span></h3><div className="ask-suggestions">{["Next quiet window", "How many passes", "Am I exposed at 05:00 IST?"].map((suggestion) => <button key={suggestion} disabled={!result || askLoading} onClick={() => void ask(suggestion)}>{suggestion}</button>)}</div><form className="question-form" onSubmit={(event) => { event.preventDefault(); void ask(); }}><input value={question} onChange={(event) => setQuestion(event.target.value)} placeholder="Ask about this selected analysis…" aria-label="Ask a question about this simulation" disabled={!result || askLoading} /><button disabled={!result || !question.trim() || askLoading}>{askLoading ? "…" : "Ask"}</button></form>
+          {askError && <p className="inline-error" role="alert">Answer unavailable: {askError} <button onClick={() => void ask()}>Retry</button></p>}
+          <div className="conversation" aria-live="polite">{conversation.map((item, index) => <article key={`${index}-${item.q}`}><strong>You · {item.q}</strong><p>{item.response.answer}</p><div className="answer-meta"><span>Intent: {item.response.intent}</span><span className="engine-badge">{item.response.source ?? "ENGINE"}</span></div><small>{item.response.disclaimer}</small></article>)}</div>
         </section>
       </aside>
     </section>
     <footer className="timeline-panel"><div className="timeline-heading"><div><small>SELECT A BAR TO INSPECT ITS TRACK TIME</small><h2>Orbit and exposure timeline</h2></div><span>{utcLabel(selectedMs)}</span></div><Timeline result={result} selectedMs={selectedMs} nowMs={nowMs} onSelect={setSelectedMs} onSatellite={setSelectedSatellite} /></footer>
-    {analyticsOpen && <div className="drawer-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setAnalyticsOpen(false); }}><aside className="analytics-drawer" aria-label="Demo analytics"><div className="drawer-heading"><div><small>SELECTED SITE ANALYSIS</small><h2>Analytics</h2></div><button onClick={() => setAnalyticsOpen(false)} aria-label="Close analytics">×</button></div><div className="drawer-metrics"><article><small>Exposure score</small><strong>{result?.exposure_score ?? "—"}<em>/100</em></strong></article><article><small>Modeled windows</small><strong>{result?.windows.length ?? "—"}</strong></article><article><small>Selected time class</small><strong>{risk}</strong></article><article><small>Horizon</small><strong>{result ? `${result.hours} h` : "—"}</strong></article></div><h3>Window counts by model label</h3>{(["HIGH", "MEDIUM", "LOW", "EMISSION"] as const).map((category) => { const count = result?.windows.filter((w) => w.risk === category).length ?? 0; return <div className="analytics-bar" key={category}><span>{category}</span><div><i style={{ width: `${windowCount ? count / windowCount * 100 : 0}%`, background: riskColor[category] }} /></div><b>{count}</b></div>; })}<p className="panel-disclaimer">These are calculated summaries of the selected synthetic/demo site result, not measured observations or probabilities.</p></aside></div>}
+    {analyticsOpen && <div className="drawer-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setAnalyticsOpen(false); }}><aside className="analytics-drawer" aria-label="Demo analytics"><div className="drawer-heading"><div><small>SELECTED SITE ANALYSIS</small><h2>Analytics</h2></div><button onClick={() => setAnalyticsOpen(false)} aria-label="Close analytics">×</button></div><div className="drawer-tabs" role="tablist"><button role="tab" aria-selected={analyticsTab === "impact"} onClick={() => setAnalyticsTab("impact")}>Impact</button><button role="tab" aria-selected={analyticsTab === "reported"} onClick={() => { setAnalyticsTab("reported"); void showReported(); }}>Reported pattern</button></div>{analyticsTab === "impact" ? <><div className="drawer-metrics"><article><small>Exposure score</small><strong>{result?.exposure_score ?? "—"}<em>/100</em></strong></article><article><small>Modeled windows</small><strong>{result?.windows.length ?? "—"}</strong></article><article><small>Selected time class</small><strong>{risk}</strong></article><article><small>Horizon</small><strong>{result ? `${result.hours} h` : "—"}</strong></article></div><h3>Engine impact summary</h3>{result?.impact ? <><div className="impact-grid">{([["Hours analysed", result.impact.hours_analysed], ["Optical passes", result.impact.optical_passes], ["Optical usable under forecast cloud", result.impact.optical_usable_under_forecast_cloud], ["Optical limited by night or cloud", result.impact.optical_limited_by_night_or_cloud], ["SAR passes", result.impact.sar_passes], ["RF-sensing passes", result.impact.rf_sensing_passes], ["Quiet-window hours", result.impact.quiet_window_hours], ["Exposure score", result.impact.exposure_score]] as const).map(([label, value]) => <article key={label}><small>{label}</small><strong>{value}</strong></article>)}</div><p className="impact-caption">{result.impact.note}</p></> : <p className="inline-state">{result ? "Impact metrics are not included in this backend response." : "Run a site analysis to load impact metrics."}</p>}<p className="panel-disclaimer">Impact values are supplied by the backend; no duplicate impact counts are calculated in the frontend.</p></> : <section className="reported-content"><h3>{reported?.title ?? "Reported pattern"}</h3>{reported?.note && <p className="reported-note">{reported.note}</p>}{reportedLoading && <p className="inline-state">Loading reported sources…</p>}{reportedError && <p className="inline-error" role="alert">Could not load: {reportedError} <button onClick={() => { setReported(null); void showReported(); }}>Retry</button></p>}{reported && reported.items.map((item) => <article className="reported-item" key={item.id}><span className="reported-badge">Reported, not recomputed</span><p>{item.claim}</p>{item.catalog_match.length > 0 && <div className="reported-matches">{item.catalog_match.map((satellite) => <button key={satellite} onClick={() => { setSelectedSatellite(satellite); const match = result?.windows.find((window) => window.satellite === satellite); if (match) setSelectedMs(Date.parse(match.start_utc)); setAnalyticsOpen(false); }}>{`Show ${satellite} track`}</button>)}</div>}<div className="reported-sources">{item.sources.filter((source) => { try { return new URL(source.url).protocol === "https:"; } catch { return false; } }).map((source) => <a href={source.url} target="_blank" rel="noreferrer" key={source.url}>{source.name} ↗</a>)}</div></article>)}</section>}</aside></div>}
     {aboutOpen && <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setAboutOpen(false); }}><section className="about-modal" role="dialog" aria-modal="true" aria-labelledby="about-title"><div className="drawer-heading"><div><small>CHHAYA · DEMO SCOPE</small><h2 id="about-title">About and limitations</h2></div><button onClick={() => setAboutOpen(false)} aria-label="Close about">×</button></div><p><strong>What can be modeled:</strong> geometric access windows for the public catalog entries and fixed fictional ocean coordinates, subject to source data and the backend configured rules.</p><p><strong>What this does not establish:</strong> whether a satellite observed, imaged, collected from, or was tasked over a location. Orbit positions are not sensor tasking or confirmed observations.</p><p><strong>Sources:</strong> Orbit elements and source/freshness labels are supplied by the backend catalog and its configured public TLE providers. Cloud-source status is supplied by the backend. Values can be stale, unavailable, or skipped; see each result provenance.</p><p><strong>Positioning:</strong> CHHAYA is a synthetic/demo interpretation interface. Its outputs are model calculations and advisory explanations only; they are not real-world intelligence, validated forecasts, or operational recommendations.</p><p><strong>Uncertainty:</strong> Badges indicate computed, estimated, or unverified inputs/methods. They are not statistical confidence intervals. Simplifying assumptions and missing sources can change results.</p><button className="primary-button" onClick={() => setAboutOpen(false)}>Understood</button></section></div>}
   </main>;
 }
