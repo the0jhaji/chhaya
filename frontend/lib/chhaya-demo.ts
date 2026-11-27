@@ -81,7 +81,7 @@ export function countdown(target: string | null | undefined, nowMs: number): str
   if (!target) return "Unavailable";
   const delta = new Date(target).getTime() - nowMs;
   if (!Number.isFinite(delta)) return "Unavailable";
-  if (delta <= 0) return "Active / passed";
+  if (delta <= 0) return "Pass underway";
   const seconds = Math.floor(delta / 1000);
   const days = Math.floor(seconds / 86400);
   const hours = Math.floor((seconds % 86400) / 3600);

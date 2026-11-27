@@ -89,12 +89,12 @@ export default function ExposureClock({
   const numDays = Math.max(1, Math.min(4, Math.ceil(horizonHours / 24)));
   const baseTimeMs = new Date(generatedUtc).getTime();
 
-  // Dial geometry
-  const size = 320;
+  // Dial geometry - diameter >= 440px
+  const size = 520;
   const cx = size / 2;
   const cy = size / 2;
-  const outerR = 138;
-  const innerR = 48;
+  const outerR = 225; // 450px diameter >= 440px
+  const innerR = 75;
   const ringWidth = (outerR - innerR) / (numDays + 0.8);
 
   // Time conversion helper for requested timezone
@@ -119,7 +119,7 @@ export default function ExposureClock({
   // Now hand angle
   const nowLocal = getLocalHourMin(new Date(nowMs));
   const nowAngle = minToAngle(nowLocal.totalMin);
-  const nowCart = polarToCartesian(cx, cy, outerR + 6, nowAngle);
+  const nowCart = polarToCartesian(cx, cy, outerR + 10, nowAngle);
 
   // Group windows by day index in horizon
   const windowArcs = useMemo(() => {
@@ -138,7 +138,7 @@ export default function ExposureClock({
       const sAngle = minToAngle(sLocal.totalMin);
       let eAngle = minToAngle(eLocal.totalMin);
       if (eAngle < sAngle) eAngle += 360;
-      if (eAngle - sAngle < 3.0) eAngle = sAngle + 3.0; // Minimum clickable width
+      if (eAngle - sAngle < 2.5) eAngle = sAngle + 2.5; // Minimum clickable width
 
       // Uncertainty margin angles
       const uncSec = w.uncertainty_s || 0;
@@ -169,8 +169,8 @@ export default function ExposureClock({
 
   // Activity wedges on outer perimeter ring
   const activityWedges = useMemo(() => {
-    const actRIn = outerR + 4;
-    const actROut = outerR + 14;
+    const actRIn = outerR + 6;
+    const actROut = outerR + 18;
 
     return activities.map((act, idx) => {
       const [sh, sm] = act.startTime.split(":").map(Number);
@@ -197,154 +197,219 @@ export default function ExposureClock({
   }, [activities, outerR]);
 
   return (
-    <div className="exposure-clock-container">
-      {/* Top Dial & Overview */}
-      <div className="dial-wrapper">
-        <svg
-          viewBox={`0 0 ${size} ${size}`}
-          className="clock-dial-svg"
-          onMouseLeave={() => setHoveredWindow(null)}
-          aria-label="24-hour radial exposure clock"
-        >
-          {/* Day background tracks */}
-          {Array.from({ length: numDays }).map((_, dIdx) => {
-            const rIn = innerR + dIdx * ringWidth + 2;
-            const rOut = rIn + ringWidth - 3;
-            const rMid = (rIn + rOut) / 2;
-            return (
-              <g key={`day-track-${dIdx}`}>
-                <circle cx={cx} cy={cy} r={rMid} stroke="#1b2836" strokeWidth={rOut - rIn} fill="none" opacity={0.6} />
-                <text x={cx} y={cy - rMid + 3} textAnchor="middle" className="day-ring-label">
-                  D{dIdx + 1}
-                </text>
-              </g>
-            );
-          })}
+    <div className="exposure-clock-horizontal-layout">
+      {/* Column 1: Centered 440px+ Radial Dial */}
+      <div className="clock-dial-column">
+        <div className="dial-wrapper-centered">
+          <svg
+            viewBox={`0 0 ${size} ${size}`}
+            className="clock-dial-svg"
+            onMouseLeave={() => setHoveredWindow(null)}
+            aria-label="24-hour radial exposure clock"
+          >
+            {/* Day background tracks */}
+            {Array.from({ length: numDays }).map((_, dIdx) => {
+              const rIn = innerR + dIdx * ringWidth + 2;
+              const rOut = rIn + ringWidth - 3;
+              const rMid = (rIn + rOut) / 2;
+              return (
+                <g key={`day-track-${dIdx}`}>
+                  <circle cx={cx} cy={cy} r={rMid} stroke="#1b2836" strokeWidth={rOut - rIn} fill="none" opacity={0.65} />
+                  <text x={cx} y={cy - rMid + 4} textAnchor="middle" className="day-ring-label" style={{ fontSize: 11, fill: "#72889c", fontFamily: "Consolas, monospace" }}>
+                    Day {dIdx + 1}
+                  </text>
+                </g>
+              );
+            })}
 
-          {/* Hour markers (00:00, 06:00, 12:00, 18:00) */}
-          {[0, 6, 12, 18].map((hr) => {
-            const angle = minToAngle(hr * 60);
-            const pInner = polarToCartesian(cx, cy, innerR - 6, angle);
-            const pOuter = polarToCartesian(cx, cy, outerR + 2, angle);
-            const pText = polarToCartesian(cx, cy, innerR - 16, angle);
-            return (
-              <g key={`hour-${hr}`}>
-                <line
-                  x1={pInner.x}
-                  y1={pInner.y}
-                  x2={pOuter.x}
-                  y2={pOuter.y}
-                  stroke="#2d3f52"
-                  strokeWidth={1}
-                  strokeDasharray="2,2"
-                />
-                <text x={pText.x} y={pText.y + 3} textAnchor="middle" className="dial-hour-text">
-                  {hr === 0 ? "00:00" : hr === 6 ? "06:00" : hr === 12 ? "12:00" : "18:00"}
-                </text>
-              </g>
-            );
-          })}
-
-          {/* Window uncertainty bands (lighter translucent margin) */}
-          {windowArcs.map((arc, i) => (
-            <path
-              key={`unc-${i}`}
-              d={describeArc(cx, cy, arc.rIn - 1, arc.rOut + 1, arc.uncStart, arc.uncEnd)}
-              fill={riskColor[arc.win.risk] || "#70b58b"}
-              opacity={0.18}
-            />
-          ))}
-
-          {/* Window arcs */}
-          {windowArcs.map((arc, i) => {
-            const color = riskColor[arc.win.risk] || "#70b58b";
-            return (
-              <g key={`win-arc-${i}`}>
-                <path
-                  d={describeArc(cx, cy, arc.rIn, arc.rOut, arc.sAngle, arc.eAngle)}
-                  fill={color}
-                  stroke={arc.isSelected ? "#00e5ff" : "#060a0f"}
-                  strokeWidth={arc.isSelected ? 2 : 0.8}
-                  className="clock-arc-path"
-                  onClick={() => {
-                    onSelectWindow(arc.win);
-                    onOpenWhyPanel();
-                  }}
-                  onMouseEnter={(e) => {
-                    const rect = e.currentTarget.getBoundingClientRect();
-                    setHoveredWindow({
-                      win: arc.win,
-                      x: rect.left + rect.width / 2,
-                      y: rect.top,
-                      isRecurring: arc.isRecurring,
-                    });
-                  }}
-                />
-
-                {/* Recurring slot badge */}
-                {arc.isRecurring && (
-                  <circle
-                    cx={polarToCartesian(cx, cy, (arc.rIn + arc.rOut) / 2, arc.midAngle).x}
-                    cy={polarToCartesian(cx, cy, (arc.rIn + arc.rOut) / 2, arc.midAngle).y}
-                    r={2.5}
-                    fill="#ffffff"
-                    stroke="#000000"
-                    strokeWidth={0.8}
+            {/* Hour markers (00:00, 06:00, 12:00, 18:00) */}
+            {[0, 6, 12, 18].map((hr) => {
+              const angle = minToAngle(hr * 60);
+              const pInner = polarToCartesian(cx, cy, innerR - 8, angle);
+              const pOuter = polarToCartesian(cx, cy, outerR + 4, angle);
+              const pText = polarToCartesian(cx, cy, innerR - 22, angle);
+              return (
+                <g key={`hour-${hr}`}>
+                  <line
+                    x1={pInner.x}
+                    y1={pInner.y}
+                    x2={pOuter.x}
+                    y2={pOuter.y}
+                    stroke="#27384a"
+                    strokeWidth={1.5}
+                    strokeDasharray="3,3"
                   />
-                )}
-              </g>
-            );
-          })}
+                  <text x={pText.x} y={pText.y + 4} textAnchor="middle" className="dial-hour-text" style={{ fontSize: 13, fill: "#9cb0bf", fontFamily: "Consolas, monospace", fontWeight: 600 }}>
+                    {hr === 0 ? "00:00" : hr === 6 ? "06:00" : hr === 12 ? "12:00" : "18:00"}
+                  </text>
+                </g>
+              );
+            })}
 
-          {/* User Activity wedges on outer ring */}
-          {activityWedges.map((w, idx) => (
-            <path
-              key={`act-wedge-${idx}`}
-              d={describeArc(cx, cy, w.rIn, w.rOut, w.sAngle, w.eAngle)}
-              fill="none"
-              stroke={w.color}
-              strokeWidth={2}
-              strokeDasharray="4,2"
-              className="activity-wedge-path"
+            {/* Window uncertainty bands */}
+            {windowArcs.map((arc, i) => (
+              <path
+                key={`unc-${i}`}
+                d={describeArc(cx, cy, arc.rIn - 1, arc.rOut + 1, arc.uncStart, arc.uncEnd)}
+                fill={riskColor[arc.win.risk] || "#70b58b"}
+                opacity={0.18}
+              />
+            ))}
+
+            {/* Window arcs */}
+            {windowArcs.map((arc, i) => {
+              const color = riskColor[arc.win.risk] || "#70b58b";
+              return (
+                <g key={`win-arc-${i}`}>
+                  <path
+                    d={describeArc(cx, cy, arc.rIn, arc.rOut, arc.sAngle, arc.eAngle)}
+                    fill={color}
+                    stroke={arc.isSelected ? "#00e5ff" : "#070c12"}
+                    strokeWidth={arc.isSelected ? 2.5 : 1.0}
+                    className="clock-arc-path"
+                    onClick={() => {
+                      onSelectWindow(arc.win);
+                      onOpenWhyPanel();
+                    }}
+                    onMouseEnter={(e) => {
+                      const rect = e.currentTarget.getBoundingClientRect();
+                      setHoveredWindow({
+                        win: arc.win,
+                        x: rect.left + rect.width / 2,
+                        y: rect.top,
+                        isRecurring: arc.isRecurring,
+                      });
+                    }}
+                  />
+
+                  {/* Recurring slot badge */}
+                  {arc.isRecurring && (
+                    <circle
+                      cx={polarToCartesian(cx, cy, (arc.rIn + arc.rOut) / 2, arc.midAngle).x}
+                      cy={polarToCartesian(cx, cy, (arc.rIn + arc.rOut) / 2, arc.midAngle).y}
+                      r={3}
+                      fill="#ffffff"
+                      stroke="#000000"
+                      strokeWidth={1}
+                    />
+                  )}
+                </g>
+              );
+            })}
+
+            {/* User Activity wedges on outer ring */}
+            {activityWedges.map((w, idx) => (
+              <path
+                key={`act-wedge-${idx}`}
+                d={describeArc(cx, cy, w.rIn, w.rOut, w.sAngle, w.eAngle)}
+                fill="none"
+                stroke={w.color}
+                strokeWidth={2.5}
+                strokeDasharray="5,3"
+                className="activity-wedge-path"
+              />
+            ))}
+
+            {/* Center Hub */}
+            <circle cx={cx} cy={cy} r={innerR - 26} fill="#0d141c" stroke="#223142" strokeWidth={2} />
+            <text x={cx} y={cy - 6} textAnchor="middle" className="dial-center-title" style={{ fontSize: 16, fontWeight: "bold", fill: "#f0f6fc", fontFamily: "Consolas, monospace" }}>
+              {timezone}
+            </text>
+            <text x={cx} y={cy + 12} textAnchor="middle" className="dial-center-sub" style={{ fontSize: 11, fill: "#00e5ff", letterSpacing: ".1em", fontFamily: "Consolas, monospace" }}>
+              24h DIAL
+            </text>
+
+            {/* Moving "Now" Hand */}
+            <line
+              x1={cx}
+              y1={cy}
+              x2={nowCart.x}
+              y2={nowCart.y}
+              stroke="#00e5ff"
+              strokeWidth={2.4}
+              className="now-hand-line"
             />
-          ))}
+            <circle cx={nowCart.x} cy={nowCart.y} r={4.5} fill="#00e5ff" stroke="#080b10" strokeWidth={1} />
+          </svg>
+        </div>
+      </div>
 
-          {/* Center Hub */}
-          <circle cx={cx} cy={cy} r={innerR - 22} fill="#0d141c" stroke="#223142" strokeWidth={1.5} />
-          <text x={cx} y={cy - 4} textAnchor="middle" className="dial-center-title">
-            {timezone}
-          </text>
-          <text x={cx} y={cy + 8} textAnchor="middle" className="dial-center-sub">
-            24h DIAL
-          </text>
-
-          {/* Moving "Now" Hand */}
-          <line
-            x1={cx}
-            y1={cy}
-            x2={nowCart.x}
-            y2={nowCart.y}
-            stroke="#00e5ff"
-            strokeWidth={1.6}
-            className="now-hand-line"
-          />
-          <circle cx={nowCart.x} cy={nowCart.y} r={3} fill="#00e5ff" />
-        </svg>
-
-        {/* Legend */}
-        <div className="clock-dial-legend">
-          <div className="legend-row">
-            <span><i style={{ background: riskColor.HIGH }} />HIGH (Critical)</span>
-            <span><i style={{ background: riskColor.MEDIUM }} />MEDIUM</span>
-            <span><i style={{ background: riskColor.EMISSION }} />EMISSION (RF)</span>
-            <span><i style={{ background: riskColor.LOW }} />LOW</span>
-          </div>
-          <div className="legend-row sub-legend">
-            <span><span className="dot-icon" />Recurring pass (±20m)</span>
-            <span><span className="band-icon" />Uncertainty margin</span>
-            <span><span className="activity-icon" />User activity</span>
+      {/* Column 2: Legend & User Activities Beside the Dial */}
+      <div className="clock-beside-column">
+        {/* Dial Legend Card */}
+        <div className="clock-beside-legend">
+          <h4>Radial Dial Legend</h4>
+          <div className="clock-legend-grid">
+            <span><i style={{ background: riskColor.HIGH }} />HIGH (Critical exposure)</span>
+            <span><i style={{ background: riskColor.MEDIUM }} />MEDIUM (Intermediate pass)</span>
+            <span><i style={{ background: riskColor.EMISSION }} />EMISSION (RF detection)</span>
+            <span><i style={{ background: riskColor.LOW }} />LOW (Night / cloud obscured)</span>
+            <span><span className="dot-icon" />Recurring SSO pass (±20m)</span>
+            <span><span className="band-icon" />Uncertainty margin band</span>
+            <span><span className="activity-icon" />Planned activity wedge</span>
+            <span><span className="now-dot-icon" />Real-time &quot;Now&quot; hand</span>
           </div>
         </div>
+
+        {/* User Activities Overlap Report Section */}
+        <section className="activity-report-section" aria-label="User activities exposure overlap report">
+          <div className="activity-report-header">
+            <div>
+              <small>USER ACTIVITIES EXPOSURE AWARENESS</small>
+              <h3>{activityReport.summary}</h3>
+            </div>
+            <button className="primary-button small-btn" onClick={onOpenActivityDrawer}>
+              + Manage activities ({activities.length}/8)
+            </button>
+          </div>
+
+          {activities.length === 0 ? (
+            <p className="empty-activity-note">
+              No activities registered. Click &quot;Manage activities&quot; to test your planned schedules against modeled access windows.
+              All user data remains strictly in your browser session.
+            </p>
+          ) : (
+            <div className="activity-cards-grid">
+              {activityReport.results.map((res) => (
+                <article
+                  key={res.activity.id}
+                  className={`activity-card ${res.status === "Overlaps" ? "activity-overlaps" : res.status === "Limited" ? "activity-limited" : "activity-clear"}`}
+                >
+                  <div className="activity-card-top">
+                    <div>
+                      <strong>{res.activity.name}</strong>
+                      <span className="activity-time-pill">
+                        {res.activity.startTime} - {res.activity.endTime} {timezone}
+                      </span>
+                    </div>
+                    <span
+                      className={`status-chip status-${res.status.toLowerCase()}`}
+                    >
+                      {res.status}
+                    </span>
+                  </div>
+
+                  <div className="activity-card-meta">
+                    <span>Days: {res.daysOverlapped} of {res.daysAnalyzed} days</span>
+                    {res.worstSensor && <span>Worst sensor: <strong>{res.worstSensor}</strong></span>}
+                    {res.satellites.length > 0 && <span>Sats: {res.satellites.slice(0, 2).join(", ")}{res.satellites.length > 2 ? ` +${res.satellites.length - 2}` : ""}</span>}
+                  </div>
+
+                  <div className="activity-tags">
+                    <span className={`tag-chip ${res.activity.sensitivity === "Sensitive" ? "tag-sensitive" : "tag-normal"}`}>
+                      {res.activity.sensitivity}
+                    </span>
+                    {res.activity.usesRf && <span className="tag-chip tag-rf">RF Emitting</span>}
+                  </div>
+                </article>
+              ))}
+            </div>
+          )}
+
+          <p className="activity-advisory-note">
+            Advisory awareness only. Does not suggest moving or altering activities. Activities are stored locally in your browser session.
+          </p>
+        </section>
       </div>
 
       {/* Hover Tooltip Portal / Popup */}
@@ -375,66 +440,6 @@ export default function ExposureClock({
           <div className="tooltip-hint">Click arc to inspect explainability rating</div>
         </div>
       )}
-
-      {/* Activity Overlap Report Below Dial */}
-      <section className="activity-report-section" aria-label="User activities exposure overlap report">
-        <div className="activity-report-header">
-          <div>
-            <small>USER ACTIVITIES EXPOSURE AWARENESS</small>
-            <h3>{activityReport.summary}</h3>
-          </div>
-          <button className="primary-button small-btn" onClick={onOpenActivityDrawer}>
-            + Manage activities ({activities.length}/8)
-          </button>
-        </div>
-
-        {activities.length === 0 ? (
-          <p className="empty-activity-note">
-            No activities registered. Click &quot;Manage activities&quot; to test your planned schedules against modeled access windows.
-            All user data remains strictly in your browser.
-          </p>
-        ) : (
-          <div className="activity-cards-grid">
-            {activityReport.results.map((res) => (
-              <article
-                key={res.activity.id}
-                className={`activity-card ${res.status === "Overlaps" ? "activity-overlaps" : res.status === "Limited" ? "activity-limited" : "activity-clear"}`}
-              >
-                <div className="activity-card-top">
-                  <div>
-                    <strong>{res.activity.name}</strong>
-                    <span className="activity-time-pill">
-                      {res.activity.startTime} - {res.activity.endTime} {timezone}
-                    </span>
-                  </div>
-                  <span
-                    className={`status-chip status-${res.status.toLowerCase()}`}
-                  >
-                    {res.status}
-                  </span>
-                </div>
-
-                <div className="activity-card-meta">
-                  <span>Days: {res.daysOverlapped} of {res.daysAnalyzed} days</span>
-                  {res.worstSensor && <span>Worst sensor: <strong>{res.worstSensor}</strong></span>}
-                  {res.satellites.length > 0 && <span>Sats: {res.satellites.slice(0, 2).join(", ")}{res.satellites.length > 2 ? ` +${res.satellites.length - 2}` : ""}</span>}
-                </div>
-
-                <div className="activity-tags">
-                  <span className={`tag-chip ${res.activity.sensitivity === "Sensitive" ? "tag-sensitive" : "tag-normal"}`}>
-                    {res.activity.sensitivity}
-                  </span>
-                  {res.activity.usesRf && <span className="tag-chip tag-rf">RF Emitting</span>}
-                </div>
-              </article>
-            ))}
-          </div>
-        )}
-
-        <p className="activity-advisory-note">
-          Advisory awareness only. Does not suggest moving or altering activities. Activities are stored locally in your browser session.
-        </p>
-      </section>
     </div>
   );
 }

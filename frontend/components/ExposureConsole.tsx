@@ -90,6 +90,46 @@ function Timeline({
   const position = (ms: number) => Math.min(100, Math.max(0, ((ms - start) / range) * 100));
   const quiet = result?.next_quiet_window;
 
+  // Date ticks every 6 hours
+  const ticks = useMemo(() => {
+    const list: { ms: number; pct: number; label: string; isDayStart: boolean }[] = [];
+    const sixHoursMs = 6 * 3600 * 1000;
+    const firstTickMs = Math.ceil(start / sixHoursMs) * sixHoursMs;
+    const monthNames = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+    for (let t = firstTickMs; t <= end; t += sixHoursMs) {
+      const pct = ((t - start) / range) * 100;
+      if (pct >= 0 && pct <= 100) {
+        let label = "";
+        let isDayStart = false;
+        if (timezone === "UTC") {
+          const d = new Date(t);
+          const hh = String(d.getUTCHours()).padStart(2, "0");
+          const mm = String(d.getUTCMinutes()).padStart(2, "0");
+          label = `${hh}:${mm}`;
+          if (hh === "00") {
+            isDayStart = true;
+            label = `${d.getUTCDate()} ${monthNames[d.getUTCMonth()]}`;
+          }
+        } else {
+          // IST (UTC+5:30)
+          const istMs = t + (5 * 60 + 30) * 60 * 1000;
+          const istDate = new Date(istMs);
+          const hh = String(istDate.getUTCHours()).padStart(2, "0");
+          const mm = String(istDate.getUTCMinutes()).padStart(2, "0");
+          label = `${hh}:${mm}`;
+          const prevIstDate = new Date(istMs - sixHoursMs);
+          if (istDate.getUTCDate() !== prevIstDate.getUTCDate()) {
+            isDayStart = true;
+            label = `${istDate.getUTCDate()} ${monthNames[istDate.getUTCMonth()]}`;
+          }
+        }
+        list.push({ ms: t, pct, label, isDayStart });
+      }
+    }
+    return list;
+  }, [start, end, range, timezone]);
+
   return (
     <div className="timeline-wrap">
       <div className="timeline-axis">
@@ -97,10 +137,26 @@ function Timeline({
         <span>{result ? `${result.hours}-hour modeled horizon` : "72-hour modeled horizon"}</span>
         <span>{formatTimeLabel(end, timezone)}</span>
       </div>
-      <div className="timeline-track" aria-label="Modeled observation windows timeline">
+
+      {/* Date ticks every 6 hours */}
+      <div className="timeline-ticks-ruler" aria-hidden="true">
+        {ticks.map((tick, index) => (
+          <div
+            key={`${tick.ms}-${index}`}
+            className={`timeline-tick ${tick.isDayStart ? "tick-day-start" : ""}`}
+            style={{ left: `${tick.pct}%` }}
+          >
+            <span className="tick-line" />
+            <span className="tick-label">{tick.label}</span>
+          </div>
+        ))}
+      </div>
+
+      {/* Tall timeline track (bars >= 72px tall) */}
+      <div className="timeline-track tall-track" aria-label="Modeled observation windows timeline">
         {quiet && (
           <div
-            className="quiet-band"
+            className="quiet-band tall-band"
             title={`Modeled quiet interval ${formatTimeLabel(quiet.start_utc, timezone)} – ${formatTimeLabel(quiet.end_utc, timezone)}`}
             style={{
               left: `${position(Date.parse(quiet.start_utc))}%`,
@@ -117,7 +173,7 @@ function Timeline({
           return (
             <button
               key={`${window.satellite}-${window.start_utc}-${index}`}
-              className={`window-bar ${isActive ? "active-window" : ""}`}
+              className={`window-bar tall-bar ${isActive ? "active-window" : ""}`}
               title={`${window.satellite} (${window.sensor}) · ${window.risk} · ${formatTimeLabel(window.start_utc, timezone)}`}
               aria-label={`Select ${window.satellite} ${window.risk} window at ${formatTimeLabel(window.start_utc, timezone)}`}
               style={{
@@ -131,20 +187,28 @@ function Timeline({
                 onSelectWindow?.(window);
               }}
             >
-              <span style={{ left: `-${uncertainty}%`, width: `calc(100% + ${uncertainty * 2}%)` }} />
+              <span className="uncertainty-glow" style={{ left: `-${uncertainty}%`, width: `calc(100% + ${uncertainty * 2}%)` }} />
+              <div className="bar-inner-label">
+                <span className="bar-sat-name">{window.satellite}</span>
+                <span className="bar-sensor-tag">{window.sensor}</span>
+              </div>
             </button>
           );
         })}
-        {/* Moving "Now" marker */}
+
+        {/* Clearly visible Live 'Now' marker */}
         <div
-          className="timeline-now"
+          className="timeline-now tall-now"
           style={{ left: `${position(nowMs)}%` }}
           title={`Now · ${formatTimeLabel(nowMs, timezone)}`}
         >
+          <div className="now-flag">LIVE NOW</div>
           <span className="now-pin" />
         </div>
+
+        {/* Scrubber */}
         <button
-          className="timeline-scrub"
+          className="timeline-scrub tall-scrub"
           style={{ left: `${position(selectedMs)}%` }}
           title={`Selected time · ${formatTimeLabel(selectedMs, timezone)}`}
           aria-label="Move globe to selected timeline time"
@@ -152,13 +216,15 @@ function Timeline({
         />
         {!result && <span className="timeline-empty">Run a site analysis to load the timeline.</span>}
       </div>
-      <div className="timeline-legend">
+
+      {/* Taller legend with larger fonts (14px+) */}
+      <div className="timeline-legend tall-legend">
         <span><i style={{ background: "#70b58b" }} />Quiet window</span>
         <span><i style={{ background: "#d36b4f" }} />High exposure</span>
         <span><i style={{ background: "#e8ad4a" }} />Medium exposure</span>
         <span><i style={{ background: "#b49bd2" }} />RF sensing</span>
         <span><i style={{ background: "#79b8cc" }} />Low exposure</span>
-        <span><i className="now-legend-icon" />Live &quot;Now&quot;</span>
+        <span><i className="now-legend-icon" />Live &quot;Now&quot; marker</span>
         <span><i className="uncertainty-key" />Uncertainty band</span>
       </div>
     </div>
@@ -212,6 +278,7 @@ export default function ExposureConsole() {
   const [analyticsOpen, setAnalyticsOpen] = useState(false);
   const [asOf, setAsOf] = useState<string | null>(null);
   const [customEpochInput, setCustomEpochInput] = useState("");
+  const [railCollapsed, setRailCollapsed] = useState(false);
   const [analyticsTab, setAnalyticsTab] = useState<
     "impact" | "reported" | "route" | "case-files" | "maneuvers" | "sindoor-replay"
   >("impact");
@@ -475,15 +542,63 @@ export default function ExposureConsole() {
   const nextHigh = result?.next_high_exposure_utc ?? null;
   const windowCount = result?.windows.length ?? 0;
 
-  // Active observation windows happening right now
-  const activeNowWindows = useMemo(() => {
-    if (!result) return [];
-    return result.windows.filter((w) => {
+  // Header status badge: QUIET until HH:MM (green) or OPTICAL-EFFECTIVE NOW / SAR-EFFECTIVE NOW (red)
+  const headerStatus = useMemo(() => {
+    if (!result) return { text: "EVALUATING…", type: "quiet", sat: null };
+
+    // Active observation windows happening right now
+    const active = result.windows.filter((w) => {
       const s = Date.parse(w.start_utc);
       const e = Date.parse(w.end_utc);
       return nowMs >= s && nowMs <= e;
     });
-  }, [result, nowMs]);
+
+    // Check if any active window has effective exposure (HIGH, MEDIUM, or EMISSION)
+    const effectiveActive = active.filter(
+      (w) => w.risk === "HIGH" || w.risk === "MEDIUM" || w.risk === "EMISSION"
+    );
+
+    if (effectiveActive.length > 0) {
+      const optical = effectiveActive.find((w) => w.sensor === "OPTICAL");
+      if (optical) {
+        return { text: "OPTICAL-EFFECTIVE NOW", type: "danger", sat: optical.satellite };
+      }
+      const sar = effectiveActive.find((w) => w.sensor === "SAR");
+      if (sar) {
+        return { text: "SAR-EFFECTIVE NOW", type: "danger", sat: sar.satellite };
+      }
+      const rf = effectiveActive.find((w) => w.sensor === "RF");
+      if (rf) {
+        return { text: "RF-EFFECTIVE NOW", type: "emission", sat: rf.satellite };
+      }
+      return {
+        text: `${effectiveActive[0].sensor}-EFFECTIVE NOW`,
+        type: "danger",
+        sat: effectiveActive[0].satellite,
+      };
+    }
+
+    // Currently QUIET: find the end of this quiet interval (start of next effective exposure window)
+    const upcomingEffective = result.windows
+      .filter(
+        (w) =>
+          Date.parse(w.start_utc) > nowMs &&
+          (w.risk === "HIGH" || w.risk === "MEDIUM" || w.risk === "EMISSION")
+      )
+      .sort((a, b) => Date.parse(a.start_utc) - Date.parse(b.start_utc));
+
+    if (upcomingEffective.length > 0) {
+      const nextTime = formatTimeShort(upcomingEffective[0].start_utc, timezone);
+      return { text: `QUIET until ${nextTime}`, type: "quiet", sat: upcomingEffective[0].satellite };
+    }
+
+    if (result.next_quiet_window && Date.parse(result.next_quiet_window.end_utc) > nowMs) {
+      const quietEnd = formatTimeShort(result.next_quiet_window.end_utc, timezone);
+      return { text: `QUIET until ${quietEnd}`, type: "quiet", sat: null };
+    }
+
+    return { text: "QUIET (No upcoming pass)", type: "quiet", sat: null };
+  }, [result, nowMs, timezone]);
 
   // Overall freshness calculation
   const freshnessStatus = useMemo(() => {
@@ -579,17 +694,15 @@ export default function ExposureConsole() {
           <span>{site.note}</span>
         </div>
 
-        {/* Active Now Alert Banner */}
-        {activeNowWindows.length > 0 && (
-          <div className="top-active-alert">
-            <span className="active-now-badge">
-              <i className="active-now-dot" /> ACTIVE NOW ({activeNowWindows.length})
-            </span>
-            <span className="active-sat-names">
-              {activeNowWindows.map((w) => `${w.satellite} (${w.sensor})`).join(" · ")}
-            </span>
+        {/* Header Status Badge replacing 'Active / passed' */}
+        <div className={`header-status-badge ${headerStatus.type}`} role="status">
+          <i className="status-pulse-dot" />
+          <div className="status-badge-body">
+            <small>CURRENT STATUS</small>
+            <strong>{headerStatus.text}</strong>
+            {headerStatus.sat && <span className="status-sub-sat">{headerStatus.sat}</span>}
           </div>
-        )}
+        </div>
 
         <div className="top-countdown">
           <small>NEXT QUIET WINDOW</small>
@@ -601,7 +714,11 @@ export default function ExposureConsole() {
 
         <div className="top-countdown">
           <small>NEXT HIGH EXPOSURE</small>
-          <strong>{countdown(nextHigh, nowMs)}</strong>
+          <strong>
+            {countdown(nextHigh, nowMs) === "Active / passed"
+              ? "Pass underway"
+              : countdown(nextHigh, nowMs)}
+          </strong>
           <span>{nextHigh ? formatTimeShort(nextHigh, timezone) : "No high window in period"}</span>
         </div>
 
@@ -665,7 +782,7 @@ export default function ExposureConsole() {
         </div>
       </div>
 
-      <section className="exposure-workspace">
+<section className={`exposure-workspace ${railCollapsed ? "rail-collapsed" : ""}`}>
         {/* Left Side: Site Picker & Coordinates */}
         <aside className="site-panel">
           <div className="section-title">
@@ -673,7 +790,21 @@ export default function ExposureConsole() {
               <small>SITE SELECTION</small>
               <h2>Observation site</h2>
             </div>
-            <span className="pill">INDIA PRESETS</span>
+            <div className="site-title-actions">
+              <span className="pill">INDIA PRESETS</span>
+              <button
+                type="button"
+                className="rail-collapse-btn"
+                onClick={() => {
+                  setRailCollapsed(true);
+                  setTimeout(() => window.dispatchEvent(new Event("resize")), 100);
+                }}
+                title="Collapse left rail to expand globe"
+                aria-label="Collapse left rail"
+              >
+                ◀ Collapse
+              </button>
+            </div>
           </div>
 
           <label className="control-label">
@@ -817,9 +948,25 @@ export default function ExposureConsole() {
         {/* Center: Real-Time 3D Globe */}
         <section className="globe-panel">
           <div className="globe-heading">
-            <div>
-              <small>REAL-TIME 3D ORBIT TRACKING</small>
-              <h2>Satellite visibility & orbit geometry</h2>
+            <div className="globe-heading-left">
+              {railCollapsed && (
+                <button
+                  type="button"
+                  className="rail-expand-btn"
+                  onClick={() => {
+                    setRailCollapsed(false);
+                    setTimeout(() => window.dispatchEvent(new Event("resize")), 100);
+                  }}
+                  title="Show site controls rail"
+                  aria-label="Show site controls rail"
+                >
+                  ▶ Show site controls
+                </button>
+              )}
+              <div>
+                <small>REAL-TIME 3D ORBIT TRACKING</small>
+                <h2>Satellite visibility & orbit geometry</h2>
+              </div>
             </div>
             <div className="risk-indicator">
               <i style={{ background: riskColor[risk] }} />
@@ -1078,37 +1225,43 @@ export default function ExposureConsole() {
         </aside>
       </section>
 
-      {/* Bottom Dock: Fixed Height Tabs (Timeline | Exposure Clock) */}
-      <footer className="timeline-panel fixed-dock">
-        <div className="dock-tabs-bar">
-          <div className="dock-tabs" role="tablist">
-            <button
-              role="tab"
-              aria-selected={dockTab === "timeline"}
-              className={`dock-tab ${dockTab === "timeline" ? "dock-tab-active" : ""}`}
-              onClick={() => setDockTab("timeline")}
-            >
-              Timeline view
-            </button>
-            <button
-              role="tab"
-              aria-selected={dockTab === "clock"}
-              className={`dock-tab ${dockTab === "clock" ? "dock-tab-active" : ""}`}
-              onClick={() => setDockTab("clock")}
-            >
-              Exposure Clock (24h Dial)
-            </button>
+      {/* Section 2 (dock): full-width section BELOW section 1 in normal document flow */}
+      <section className="exposure-dock" aria-label="Horizon observation dock">
+        <div className="dock-header">
+          <div className="dock-heading-text">
+            <small>OBSERVATION DOCK · HORIZON ANALYSIS</small>
+            <h2>Exposure Timeline & 24h Clock</h2>
           </div>
-          {dockTab === "clock" && (
-            <div className="dock-quick-actions">
+          <div className="dock-tabs-bar">
+            <div className="dock-tabs" role="tablist">
               <button
-                className="small-btn add-act-trigger"
-                onClick={() => setActivityDrawerOpen(true)}
+                role="tab"
+                aria-selected={dockTab === "timeline"}
+                className={`dock-tab ${dockTab === "timeline" ? "dock-tab-active" : ""}`}
+                onClick={() => setDockTab("timeline")}
               >
-                + Manage activities ({activities.length}/8)
+                Timeline view
+              </button>
+              <button
+                role="tab"
+                aria-selected={dockTab === "clock"}
+                className={`dock-tab ${dockTab === "clock" ? "dock-tab-active" : ""}`}
+                onClick={() => setDockTab("clock")}
+              >
+                Exposure Clock (24h Dial)
               </button>
             </div>
-          )}
+            {dockTab === "clock" && (
+              <div className="dock-quick-actions">
+                <button
+                  className="small-btn add-act-trigger"
+                  onClick={() => setActivityDrawerOpen(true)}
+                >
+                  + Manage activities ({activities.length}/8)
+                </button>
+              </div>
+            )}
+          </div>
         </div>
 
         {dockTab === "timeline" ? (
@@ -1144,7 +1297,7 @@ export default function ExposureConsole() {
             onOpenWhyPanel={() => setWhyPanelOpen(true)}
           />
         )}
-      </footer>
+      </section>
 
       {/* User Activity Drawer */}
       <ActivityDrawer
