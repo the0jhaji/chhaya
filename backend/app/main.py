@@ -4,6 +4,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.routes import router as api_router
+from .routers import exposure
 
 app = FastAPI(
     title="CHHAYA API",
@@ -30,6 +31,7 @@ app.add_middleware(
 )
 
 app.include_router(api_router)
+app.include_router(exposure.router)
 
 
 @app.get("/health", tags=["health"])

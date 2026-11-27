@@ -22,3 +22,7 @@ frontend/public/cesium/
 Thumbs.db
 .vscode/
 .idea/
+
+# Ephemeris and engine cache
+*.bsp
+backend/app/data/cache/

@@ -1,0 +1,64 @@
+{
+  "title": "Reported pattern: Operation Sindoor (May 2025)",
+  "status": "Reported, not recomputed",
+  "note": "These findings come from published reports. CHHAYA does not reproduce the historical pattern. It computes live access windows from current public orbit data.",
+  "items": [
+    {
+      "id": "digantara-coverage",
+      "claim": "Digantara's report, covered in the press on 24-26 Nov 2026, says three Chinese satellites (Ningxia-14, Gaofen-11, Yaogan-30) kept watch over Gujarat's coast during the operation, including Bhuj, Naliya and the Jamnagar refinery.",
+      "sources": [
+        {"name": "NewsBytes", "url": "https://www.newsbytesapp.com/news/india/3-chinese-satelline-scanned-india-s-western-coast-during-op-sindoor/story"},
+        {"name": "The Hans India", "url": "https://www.thehansindia.com/news/cities/new-delhi/3-chinese-satellites-scanned-indias-western-coast-during-op-sindoor-1145783"}
+      ],
+      "catalog_match": ["Gaofen-11", "Yaogan-30"]
+    },
+    {
+      "id": "orbit-change",
+      "claim": "The report says Yaogan-43 01G adjusted its orbit on 7 May 2025, the day the operation began, giving longer passes over Indian installations.",
+      "sources": [
+        {"name": "Particle summary of the Digantara report", "url": "https://particle.news/story/chinese-satellites-kept-gujarat-under-persistent-watch-during-operation-sindoor"}
+      ],
+      "catalog_match": []
+    },
+    {
+      "id": "sensor-capability",
+      "claim": "Gaofen-11 is described as having roughly 0.8 m panchromatic imaging, and the Ningxia and Yaogan satellites as able to detect radar and radio emissions.",
+      "sources": [
+        {"name": "Particle summary of the Digantara report", "url": "https://particle.news/story/chinese-satellites-kept-gujarat-under-persistent-watch-during-operation-sindoor"}
+      ],
+      "catalog_match": ["Gaofen-11", "Yaogan-30"]
+    },
+    {
+      "id": "yaogan-41",
+      "claim": "ThePrint reports that the dual-use Yaogan-41 tracked Indian airbases during the conflict.",
+      "sources": [
+        {"name": "ThePrint", "url": "https://theprint.in/feature/china-pakistan-satellite-watching-india/3107859/"}
+      ],
+      "catalog_match": []
+    },
+    {
+      "id": "revisit-time",
+      "claim": "A CAPS assessment cites a Chinese satellite revisit time of roughly 30 minutes and says India used commercial imagery to supplement its own satellites.",
+      "sources": [
+        {"name": "The Tribune", "url": "https://www.tribuneindia.com/news/india/india-needs-more-satellites-to-counter-chinas-surveillance-edge-think-tank"}
+      ],
+      "catalog_match": []
+    },
+    {
+      "id": "commercial-imagery",
+      "claim": "The former CDS said satellite imagery is commercially available, and reporting says Pakistan sought commercial imagery after the operation to assess its strikes.",
+      "sources": [
+        {"name": "India Today", "url": "https://www.indiatoday.in/india/story/operation-sindoor-pakistan-strike-evidence-anil-chauhan-satellite-search-2979949-2026-08-26"}
+      ],
+      "catalog_match": []
+    },
+    {
+      "id": "imagery-denial-asymmetry",
+      "claim": "In the 2026 Iran war, Planet Labs withheld imagery of the region at US government request, while a Chinese firm, MizarVision, reportedly published tracking of US military movements.",
+      "sources": [
+        {"name": "Bloomberg", "url": "https://www.bloomberg.com/graphics/2026-satellite-imagery-restrictions-iran/"}
+      ],
+      "catalog_match": []
+    }
+  ]
+}

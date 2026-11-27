@@ -1,0 +1,13 @@
+optical: {min_sun_alt_deg: 5, cloud_high_below: 30, cloud_low_above: 70}   # ASSUMPTIONS
+weights: {HIGH: 1.0, MEDIUM: 0.5, LOW: 0.1, EMISSION: 0.5}
+quiet_max_weight: 0.1
+tle_drift_km_per_day: 2.0      # ASSUMPTION: replace with a cited value
+orbital_speed_km_s: 7.0
+advisories:
+  sar_all_weather:       {label: "Radar-effective window",   text: "SAR works through cloud and night. Cloud or darkness gives no cover during this window."}
+  optical_clear:         {label: "Optical-effective window", text: "Clear daylight pass. Visible-light imaging is effective during this window."}
+  optical_partial_cloud: {label: "Optical partly effective", text: "Partial cloud. Imaging may be possible between clouds."}
+  optical_cloudy:        {label: "Optical limited by cloud", text: "Heavy forecast cloud. Visible-light imaging is unlikely to be effective."}
+  optical_night:         {label: "Optical blind (night)",    text: "Night pass. Visible-light imaging is not effective."}
+  optical_cloud_unknown: {label: "Optical, cloud unknown",   text: "No cloud forecast for this time. Treat as possible."}
+  rf_sensing:            {label: "RF-sensing pass",          text: "Radio or radar emissions could be detected during this window. Reduce emissions if applicable."}

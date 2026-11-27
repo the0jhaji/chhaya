@@ -1,0 +1,28 @@
+satellites:
+  - name: Sentinel-1A            # public SAR reference, so the demo works
+    norad_id: 39634              # CelesTrak CATNR: 39634
+    sensor: SAR
+    max_offnadir_deg: 35         # ASSUMPTION
+    gsd_nadir_m: null
+    source: "ESA Copernicus / CelesTrak (CATNR: 39634)"
+    confidence: Estimated
+  - name: Sentinel-2A            # public optical reference
+    norad_id: 40697              # CelesTrak CATNR: 40697
+    sensor: OPTICAL
+    max_offnadir_deg: 20         # ASSUMPTION
+    gsd_nadir_m: 10
+    source: "ESA Copernicus / CelesTrak (CATNR: 40697)"
+    confidence: Estimated
+  - name: Gaofen-11 (from public reporting)
+    norad_id: 43585              # CelesTrak CATNR: 43585 (Gaofen-11 01)
+    sensor: OPTICAL
+    max_offnadir_deg: 30         # ASSUMPTION
+    gsd_nadir_m: 0.8             # per Digantara coverage, cite it
+    source: "CelesTrak (CATNR: 43585); Digantara / CSIS public reporting"
+    confidence: Unverified
+  - name: Yaogan-30 (from public reporting)
+    norad_id: 42945              # CelesTrak CATNR: 42945 (Yaogan-30 group)
+    sensor: RF
+    min_elevation_deg: 5
+    source: "CelesTrak (CATNR: 42945); Public ELINT/SIGINT reporting"
+    confidence: Unverified
