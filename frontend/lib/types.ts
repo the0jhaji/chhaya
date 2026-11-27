@@ -142,11 +142,27 @@ export type Briefing = {
 
 export type QuestionAnswer = { answer: string; grounded: boolean };
 
+export type Counterfactual = {
+  condition: string;
+  becomes: string;
+};
+
 export type ChhayaWindow = {
   satellite: string;
   sensor: string;
   start_utc: string;
   end_utc: string;
+  peak_utc?: string;
+  peak_elevation_deg?: number;
+  duration_s?: number;
+  sun_alt_deg?: number;
+  cloud_pct?: number | null;
+  min_elevation_deg?: number;
+  slant_range_km?: number;
+  gsd_eff_m?: number | null;
+  rule_text?: string;
+  rule_inputs?: Record<string, unknown>;
+  would_change_if?: Counterfactual[];
   uncertainty_s: number;
   risk: "HIGH" | "MEDIUM" | "LOW" | "EMISSION";
   reason_code: string;
@@ -154,6 +170,34 @@ export type ChhayaWindow = {
   pass_confidence: "Computed" | "Estimated" | "Unverified";
   spec_confidence: "Computed" | "Estimated" | "Unverified";
   source: string | null;
+};
+
+export type UserActivity = {
+  id: string;
+  name: string;
+  startTime: string; // "HH:MM"
+  endTime: string;   // "HH:MM"
+  days: number[];    // Day indices in horizon [0, 1, 2]
+  usesRf: boolean;
+  sensitivity: "Normal" | "Sensitive";
+  color?: string;
+};
+
+export type ActivityOverlapResult = {
+  activity: UserActivity;
+  daysAnalyzed: number;
+  daysOverlapped: number;
+  status: "Clear" | "Limited" | "Overlaps";
+  worstSensor: "SAR" | "OPTICAL" | "RF" | null;
+  satellites: string[];
+  overlappingWindowsCount: number;
+};
+
+export type ActivityReport = {
+  summary: string;
+  totalActivities: number;
+  effectiveOverlapsCount: number;
+  results: ActivityOverlapResult[];
 };
 
 export type ChhayaExposure = {

@@ -11,3 +11,11 @@ advisories:
   optical_night:         {label: "Optical blind (night)",    text: "Night pass. Visible-light imaging is not effective."}
   optical_cloud_unknown: {label: "Optical, cloud unknown",   text: "No cloud forecast for this time. Treat as possible."}
   rf_sensing:            {label: "RF-sensing pass",          text: "Radio or radar emissions could be detected during this window. Reduce emissions if applicable."}
+rule_texts:
+  sar_all_weather: "Synthetic Aperture Radar operates all-weather through cloud cover and darkness independently of solar illumination (HIGH risk)."
+  optical_clear: "Daylight pass (sun altitude >= 5°) with low forecast cloud (< 30%), meeting criteria for unobstructed visible-light imaging (HIGH risk)."
+  optical_partial_cloud: "Daylight pass (sun altitude >= 5°) with partial forecast cloud (30% to 70%), providing intermittent visible-light opportunities (MEDIUM risk)."
+  optical_cloudy: "Daylight pass (sun altitude >= 5°) obscured by dense forecast cloud (>= 70%), severely limiting visible-light imaging (LOW risk)."
+  optical_night: "Solar altitude below 5° (night pass) leaves the ground in darkness, preventing visible-light optical imaging (LOW risk)."
+  optical_cloud_unknown: "Daylight pass (sun altitude >= 5°) without cloud forecast data; conservatively classified as possible optical access (MEDIUM risk)."
+  rf_sensing: "RF/SIGINT collection pass with line-of-sight elevation above 5°, capable of intercepting active radio or radar emissions (EMISSION risk)."

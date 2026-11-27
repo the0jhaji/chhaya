@@ -14,6 +14,10 @@ import {
 } from "@/lib/chhaya-demo";
 import SimulationConsole from "@/components/SimulationConsole";
 import RoutePlannerPanel from "@/components/RoutePlannerPanel";
+import ExposureClock from "@/components/ExposureClock";
+import ActivityDrawer from "@/components/ActivityDrawer";
+import WhyRatingPanel from "@/components/WhyRatingPanel";
+import type { UserActivity } from "@/lib/types";
 import { PRESET_ROUTES } from "@/lib/chhaya-demo";
 import type { RouteResponse, RouteSamplePoint, RouteWaypoint } from "@/lib/types";
 
@@ -67,6 +71,7 @@ function Timeline({
   timezone,
   onSelect,
   onSatellite,
+  onSelectWindow,
 }: {
   result: ChhayaExposure | null;
   selectedMs: number;
@@ -74,6 +79,7 @@ function Timeline({
   timezone: TimezoneMode;
   onSelect: (ms: number) => void;
   onSatellite: (name: string) => void;
+  onSelectWindow?: (win: ChhayaWindow) => void;
 }) {
   const start = result ? Date.parse(result.generated_utc) : nowMs;
   const end = start + (result?.hours ?? 72) * 3600000;
@@ -119,6 +125,7 @@ function Timeline({
               onClick={() => {
                 onSelect(Date.parse(window.start_utc));
                 onSatellite(window.satellite);
+                onSelectWindow?.(window);
               }}
             >
               <span style={{ left: `-${uncertainty}%`, width: `calc(100% + ${uncertainty * 2}%)` }} />
@@ -172,6 +179,7 @@ export default function ExposureConsole() {
   const [brief, setBrief] = useState<ChhayaBriefCheck | null>(null);
   const [loading, setLoading] = useState(false);
   const [positionLoading, setPositionLoading] = useState(false);
+
   const [error, setError] = useState("");
   const [positionError, setPositionError] = useState("");
   const [briefError, setBriefError] = useState("");
@@ -184,6 +192,15 @@ export default function ExposureConsole() {
   const [selectedMs, setSelectedMs] = useState(Date.now());
   const [selectedSatellite, setSelectedSatellite] = useState("");
 
+  const next3Sats = useMemo(() => {
+    if (!result?.windows) return [];
+    const upcoming = result.windows
+      .filter((w) => new Date(w.end_utc).getTime() > selectedMs)
+      .slice(0, 3)
+      .map((w) => w.satellite);
+    return Array.from(new Set(upcoming));
+  }, [result?.windows, selectedMs]);
+
   const [question, setQuestion] = useState("");
   const [conversation, setConversation] = useState<{ q: string; response: ChhayaAskResponse }[]>([]);
   const [askLoading, setAskLoading] = useState(false);
@@ -195,6 +212,38 @@ export default function ExposureConsole() {
   const [routeActivePoints, setRouteActivePoints] = useState<RouteSamplePoint[] | null>(null);
   const [selectedRouteDeparture, setSelectedRouteDeparture] = useState<string | null>(null);
   const [routeActiveTimeMs, setRouteActiveTimeMs] = useState<number | null>(null);
+
+  // Bottom dock tabs & Exposure Clock
+  const [dockTab, setDockTab] = useState<"timeline" | "clock">("timeline");
+  const [activityDrawerOpen, setActivityDrawerOpen] = useState(false);
+  const [whyPanelOpen, setWhyPanelOpen] = useState(false);
+  const [selectedWindowForWhy, setSelectedWindowForWhy] = useState<ChhayaWindow | null>(null);
+
+  // User activities stored strictly in sessionStorage
+  const [activities, setActivities] = useState<UserActivity[]>(() => {
+    if (typeof window === "undefined") return [];
+    try {
+      const raw = sessionStorage.getItem("chhaya_user_activities");
+      return raw ? JSON.parse(raw) : [];
+    } catch {
+      return [];
+    }
+  });
+
+  const handleSaveActivities = useCallback((newActs: UserActivity[]) => {
+    setActivities(newActs);
+    try {
+      sessionStorage.setItem("chhaya_user_activities", JSON.stringify(newActs));
+    } catch {}
+  }, []);
+
+  const handleSelectWindow = useCallback((win: ChhayaWindow) => {
+    setSelectedSatellite(win.satellite);
+    const peakTime = win.peak_utc ? Date.parse(win.peak_utc) : Date.parse(win.start_utc);
+    setSelectedMs(peakTime);
+    setSelectedWindowForWhy(win);
+    setWhyPanelOpen(true);
+  }, []);
   const [isAddingWaypoints, setIsAddingWaypoints] = useState(false);
   const [, setRouteResult] = useState<RouteResponse | null>(null);
 
@@ -689,6 +738,7 @@ export default function ExposureConsole() {
               routePoints={routeActivePoints}
               routeActiveTimeMs={routeActiveTimeMs}
               onAddWaypoint={handleAddWaypoint}
+              upcomingSatellites={next3Sats}
             />
             {positionLoading && <div className="map-toast skeleton">Propagating public orbit ephemeris…</div>}
             {positionError && (
@@ -753,8 +803,7 @@ export default function ExposureConsole() {
                     className={`window-card ${selectedSatellite === window.satellite ? "selected" : ""} ${isActive ? "card-active" : ""}`}
                     key={`${window.satellite}-${window.start_utc}`}
                     onClick={() => {
-                      setSelectedMs(Date.parse(window.start_utc));
-                      setSelectedSatellite(window.satellite);
+                      handleSelectWindow(window);
                     }}
                   >
                     <span className="window-card-top">
@@ -771,6 +820,7 @@ export default function ExposureConsole() {
                       {window.uncertainty_s > 0 && <em>±{window.uncertainty_s}s drift</em>}
                     </div>
                     <small>{sensorNote(window.sensor, window.risk)}</small>
+                    <span className="why-rating-trigger">Why this rating ℹ</span>
                   </button>
                 );
               })}
@@ -925,24 +975,90 @@ export default function ExposureConsole() {
         </aside>
       </section>
 
-      {/* Footer Timeline */}
-      <footer className="timeline-panel">
-        <div className="timeline-heading">
-          <div>
-            <small>TIMELINE HORIZON · MOVING NOW MARKER</small>
-            <h2>Satellite pass windows & exposure profile</h2>
+      {/* Bottom Dock: Fixed Height Tabs (Timeline | Exposure Clock) */}
+      <footer className="timeline-panel fixed-dock">
+        <div className="dock-tabs-bar">
+          <div className="dock-tabs" role="tablist">
+            <button
+              role="tab"
+              aria-selected={dockTab === "timeline"}
+              className={`dock-tab ${dockTab === "timeline" ? "dock-tab-active" : ""}`}
+              onClick={() => setDockTab("timeline")}
+            >
+              Timeline view
+            </button>
+            <button
+              role="tab"
+              aria-selected={dockTab === "clock"}
+              className={`dock-tab ${dockTab === "clock" ? "dock-tab-active" : ""}`}
+              onClick={() => setDockTab("clock")}
+            >
+              Exposure Clock (24h Dial)
+            </button>
           </div>
-          <span>Selected time: {formatTimeLabel(selectedMs, timezone)}</span>
+          {dockTab === "clock" && (
+            <div className="dock-quick-actions">
+              <button
+                className="small-btn add-act-trigger"
+                onClick={() => setActivityDrawerOpen(true)}
+              >
+                + Manage activities ({activities.length}/8)
+              </button>
+            </div>
+          )}
         </div>
-        <Timeline
-          result={result}
-          selectedMs={selectedMs}
-          nowMs={nowMs}
-          timezone={timezone}
-          onSelect={setSelectedMs}
-          onSatellite={setSelectedSatellite}
-        />
+
+        {dockTab === "timeline" ? (
+          <>
+            <div className="timeline-heading">
+              <div>
+                <small>TIMELINE HORIZON · MOVING NOW MARKER</small>
+                <h2>Satellite pass windows & exposure profile</h2>
+              </div>
+              <span>Selected time: {formatTimeLabel(selectedMs, timezone)}</span>
+            </div>
+            <Timeline
+              result={result}
+              selectedMs={selectedMs}
+              nowMs={nowMs}
+              timezone={timezone}
+              onSelect={setSelectedMs}
+              onSatellite={setSelectedSatellite}
+              onSelectWindow={handleSelectWindow}
+            />
+          </>
+        ) : (
+          <ExposureClock
+            windows={result?.windows ?? []}
+            horizonHours={hours}
+            generatedUtc={result?.generated_utc ?? new Date().toISOString()}
+            nowMs={nowMs}
+            timezone={timezone}
+            selectedWindow={selectedWindowForWhy}
+            onSelectWindow={handleSelectWindow}
+            activities={activities}
+            onOpenActivityDrawer={() => setActivityDrawerOpen(true)}
+            onOpenWhyPanel={() => setWhyPanelOpen(true)}
+          />
+        )}
       </footer>
+
+      {/* User Activity Drawer */}
+      <ActivityDrawer
+        isOpen={activityDrawerOpen}
+        onClose={() => setActivityDrawerOpen(false)}
+        activities={activities}
+        onSaveActivities={handleSaveActivities}
+        horizonDays={Math.max(1, Math.min(4, Math.ceil(hours / 24)))}
+      />
+
+      {/* Why This Rating Explainability Drawer */}
+      <WhyRatingPanel
+        window={selectedWindowForWhy}
+        isOpen={whyPanelOpen}
+        onClose={() => setWhyPanelOpen(false)}
+        timezone={timezone}
+      />
 
       {/* Analytics Drawer */}
       {analyticsOpen && (
@@ -1139,6 +1255,9 @@ export default function ExposureConsole() {
             </p>
             <p>
               <strong>Route exposure planner:</strong> Routes and waypoints are modeled purely for in-session geometric line-of-sight exposure analysis against public satellite catalogs and public cloud forecasts to evaluate alternative departure times. User waypoints and coordinates are processed entirely in memory and are never stored or logged. No real military corridors, forward bases, or tactical installations are modeled or referenced.
+            </p>
+            <p>
+              <strong>Exposure clock & activities:</strong> The 24-hour radial dial and user-registered activities are designed strictly for personal exposure awareness and schedule review. Activities entered by the user are stored only in the browser (sessionStorage) and are never uploaded, logged, or shared. All overlap calculations are executed locally in your browser session. The system models what <em>CAN</em> observe a location, not what <em>IS</em> observing.
             </p>
             <p>
               <strong>Uncertainty:</strong> TLE drift increases over time (modeled at ~2.0 km/day drift). Badges (<em>Computed</em>, <em>Estimated</em>, <em>Unverified</em>) convey source pedigree, not statistical confidence bounds.

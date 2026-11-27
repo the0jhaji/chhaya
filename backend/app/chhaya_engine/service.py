@@ -6,6 +6,7 @@ from .passes import ts, fetch_tle, min_elevation_deg, find_windows, sample_track
 from .conditions import sun_altitude_deg, fetch_cloud, cloud_at
 from .score import classify, minute_profile, exposure_score, quiet_windows
 from .advisory import advise
+from .explainability import compute_counterfactuals, get_rule_inputs
 from .impact import impact
 
 def _iso(dt):
@@ -36,13 +37,45 @@ def analyze(lat, lon, hours=72, emitting=False):
         el_min = s.get("min_elevation_deg") or min_elevation_deg(alt_km, s["max_offnadir_deg"])
         unc_s = rules["tle_drift_km_per_day"] * max(age_days, 0) / rules["orbital_speed_km_s"]
         for rise, peak, sett in find_windows(sat, site, t0, t1, el_min):
-            risk, code = classify(s["sensor"], sun_altitude_deg(site, peak),
-                                  cloud_at(cloud, peak), rules)
             start, end = rise.utc_datetime(), sett.utc_datetime()
+            peak_dt = peak.utc_datetime()
+            duration_s = int(round((end - start).total_seconds()))
+
+            diff = (sat - site).at(peak)
+            alt_topo, az_topo, dist_topo = diff.altaz()
+            peak_elevation_deg = round(float(alt_topo.degrees), 1)
+            slant_range_km = round(float(dist_topo.km), 1)
+
+            sun_alt = sun_altitude_deg(site, peak)
+            c_pct = cloud_at(cloud, peak)
+            risk, code = classify(s["sensor"], sun_alt, c_pct, rules)
+
+            alt_peak_km = wgs84.height_of(sat.at(peak)).km
+            gsd_eff = (
+                round(float(s["gsd_nadir_m"]) * (slant_range_km / max(1.0, alt_peak_km)), 2)
+                if s.get("gsd_nadir_m") is not None
+                else None
+            )
+
+            rule_txt = rules.get("rule_texts", {}).get(code, rules.get("advisories", {}).get(code, {}).get("text", ""))
+            rule_in = get_rule_inputs(s["sensor"], sun_alt, c_pct, rules, el_min)
+            counterfactuals = compute_counterfactuals(s["sensor"], code, sun_alt, c_pct, rules)
+
             windows.append({
                 "satellite": s["name"], "sensor": s["sensor"],
                 "start_dt": start, "end_dt": end,
                 "start_utc": _iso(start), "end_utc": _iso(end),
+                "peak_utc": _iso(peak_dt),
+                "peak_elevation_deg": peak_elevation_deg,
+                "duration_s": duration_s,
+                "sun_alt_deg": round(float(sun_alt), 1),
+                "cloud_pct": float(c_pct) if c_pct is not None else None,
+                "min_elevation_deg": round(float(el_min), 1),
+                "slant_range_km": slant_range_km,
+                "gsd_eff_m": gsd_eff,
+                "rule_text": rule_txt,
+                "rule_inputs": rule_in,
+                "would_change_if": counterfactuals,
                 "uncertainty_s": round(unc_s),
                 "risk": risk, "reason_code": code,
                 "advisory": advise(code, rules),

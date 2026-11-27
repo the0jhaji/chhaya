@@ -19,6 +19,7 @@ type Props = {
   routePoints?: RouteSamplePoint[] | null;
   routeActiveTimeMs?: number | null;
   onAddWaypoint?: (lat: number, lon: number) => void;
+  upcomingSatellites?: string[];
 };
 
 type CesiumNamespace = typeof import("cesium");
@@ -78,6 +79,7 @@ export default function ExposureGlobe({
   routePoints,
   routeActiveTimeMs,
   onAddWaypoint,
+  upcomingSatellites,
 }: Props) {
   const containerRef = useRef<HTMLDivElement>(null);
   const viewerRef = useRef<import("cesium").Viewer | null>(null);
@@ -262,12 +264,19 @@ export default function ExposureGlobe({
         stop: Cesium.JulianDate.fromDate(new Date(validTrack[validTrack.length - 1][0])),
       });
       const color = Cesium.Color.fromCssColorString(sensorColor[sat.sensor] ?? "#8b9aaa");
+      const isProminent =
+        sat.satellite === selectedSatellite ||
+        (upcomingSatellites && upcomingSatellites.includes(sat.satellite));
+      const alpha = isProminent ? 0.75 : 0.12;
+      const polyWidth = isProminent ? 1.6 : 0.6;
+      const ptSize = isProminent ? 8 : 4;
+
       viewer.entities.add({
         id: `sat:${sat.satellite}`,
         name: sat.satellite,
         availability: new Cesium.TimeIntervalCollection([available]),
         position: property,
-        point: { pixelSize: 8, color, outlineColor: Cesium.Color.BLACK, outlineWidth: 1 },
+        point: { pixelSize: ptSize, color: color.withAlpha(isProminent ? 1.0 : 0.3), outlineColor: Cesium.Color.BLACK, outlineWidth: 1 },
         label: {
           text: sat.satellite,
           show: false,
@@ -281,8 +290,8 @@ export default function ExposureGlobe({
         },
         polyline: {
           positions: trackPositions,
-          width: 1.2,
-          material: color.withAlpha(0.55),
+          width: polyWidth,
+          material: color.withAlpha(alpha),
         },
       });
     }
@@ -415,7 +424,7 @@ export default function ExposureGlobe({
     }
 
     viewer.scene.requestRender();
-  }, [site, positions, status, routeMode, routeWaypoints, routePoints]);
+  }, [site, positions, status, routeMode, routeWaypoints, routePoints, selectedSatellite, upcomingSatellites]);
 
   // Update site risk marker color (when in site mode)
   useEffect(() => {
