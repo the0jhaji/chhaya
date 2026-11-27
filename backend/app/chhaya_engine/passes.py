@@ -1,18 +1,34 @@
 import math
 import numpy as np
 import requests
-from skyfield.api import load, wgs84
+from skyfield.api import load, wgs84, EarthSatellite
 
 from . import cache
 
 ts = load.timescale()
 RE_KM = 6371.0
 
+def _record_tle_snapshot(norad_id, data, src):
+    try:
+        from .spacetrack import append_to_tle_history
+        sat = EarthSatellite(data["l1"], data["l2"], data["name"], ts)
+        epoch_iso = sat.epoch.utc_datetime().strftime("%Y-%m-%dT%H:%M:%SZ")
+        append_to_tle_history(norad_id, [{
+            "epoch": epoch_iso,
+            "name": data["name"],
+            "l1": data["l1"],
+            "l2": data["l2"],
+            "source": f"CelesTrak ({src})",
+        }])
+    except Exception:
+        pass
+
 def fetch_tle(norad_id):
     """Returns (tle_dict, source). Falls back to cache if the network fails."""
     key = f"tle_{norad_id}"
     fresh = cache.read(key, 6 * 3600)
     if fresh:
+        _record_tle_snapshot(norad_id, fresh["data"], "CACHED")
         return fresh["data"], "CACHED"
     try:
         r = requests.get("https://celestrak.org/NORAD/elements/gp.php",
@@ -23,10 +39,12 @@ def fetch_tle(norad_id):
             raise ValueError("no TLE returned")
         data = {"name": lines[0], "l1": lines[1], "l2": lines[2]}
         cache.write(key, data)
+        _record_tle_snapshot(norad_id, data, "LIVE")
         return data, "LIVE"
     except Exception:
         stale = cache.read(key)
         if stale:
+            _record_tle_snapshot(norad_id, stale["data"], "CACHED-STALE")
             return stale["data"], "CACHED-STALE"
         raise
 

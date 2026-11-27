@@ -1,0 +1,126 @@
+[
+  {
+    "year": 1995,
+    "title": "1995 Pokhran Test Preparation & Detection",
+    "summary": "Preparations for planned nuclear tests at the Pokhran range were detected in December 1995 by US commercial and reconnaissance satellites (KH-11 Kestrel and Lacrosse radar satellites), resulting in diplomatic demarches and subsequent postponement of activities.",
+    "items": [
+      {
+        "claim": "KH-11 optical reconnaissance satellites detected soil excavation and heavy instrumentation cables around test shafts in broad daylight.",
+        "status": "Reported",
+        "sources": [
+          {
+            "name": "New York Times (Dec 15, 1995)",
+            "url": "https://www.nytimes.com/1995/12/15/world/us-suspects-india-prepares-for-nuclear-tests.html"
+          },
+          {
+            "name": "Arms Control Association Retrospective",
+            "url": "https://www.armscontrol.org/factsheets/india-pakistan"
+          }
+        ]
+      },
+      {
+        "claim": "Indian planning teams had identified daylight pass times but underestimated satellite roll off-nadir pointing agility.",
+        "status": "Disputed",
+        "sources": [
+          {
+            "name": "Raj Chengappa, 'Weapons of Peace' (2000)",
+            "url": "https://books.google.com"
+          }
+        ]
+      },
+      {
+        "claim": "Secondary Lacrosse synthetic aperture radar (SAR) imagery detected surface disturbance through night cloud cover.",
+        "status": "Unverified",
+        "sources": [
+          {
+            "name": "Federation of American Scientists (FAS) Satellite Dossier",
+            "url": "https://fas.org/spp/military/program/imint/lacrosse.htm"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "year": 1998,
+    "title": "1998 Operation Shakti (Pokhran-II) Satellite Avoidance",
+    "summary": "In May 1998, DRDO and BARC successfully scheduled final shaft preparation and underground nuclear detonations around predicted US reconnaissance satellite blind spots. Movements were timed during nocturnal intervals and sandstorms.",
+    "documented_not_recomputed": true,
+    "items": [
+      {
+        "claim": "58th Engineer Regiment moved heavy equipment into test shafts during nocturnal gap windows between KH-11 and KH-12 optical passes.",
+        "status": "Reported",
+        "sources": [
+          {
+            "name": "Raj Chengappa, 'Weapons of Peace' (2000)",
+            "url": "https://books.google.com"
+          },
+          {
+            "name": "BARC Technical Retrospective",
+            "url": "https://www.barc.gov.in"
+          }
+        ]
+      },
+      {
+        "claim": "Sandstorms in the Thar desert provided natural scattering and cover against electro-optical sensors during daytime passes.",
+        "status": "Reported",
+        "sources": [
+          {
+            "name": "DRDO Technical Monograph (1999)",
+            "url": "https://drdo.gov.in"
+          }
+        ]
+      },
+      {
+        "claim": "US intelligence internally reviewed whether Lacrosse radar passes had low grazing angles unable to penetrate horizontal test mounds.",
+        "status": "Disputed",
+        "sources": [
+          {
+            "name": "Jeremiah Panel Report (CIA FOIA release)",
+            "url": "https://www.cia.gov/readingroom/document/cia-rdp99-00498r000200050001-9"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "year": 2025,
+    "title": "2025 Operation Sindoor & Modern High-Revisit Constellations",
+    "summary": "The contemporary satellite environment has shifted from isolated sovereign spy satellites to persistent commercial and sovereign constellations. High-revisit SAR and optical constellations provide multi-sensor observation with sub-daily revisit over Indian subcontinent sites.",
+    "items": [
+      {
+        "claim": "Commercial and sovereign constellations provide multi-pass revisit, reducing quiet windows from multi-hour blind spots to narrow gaps.",
+        "status": "Reported",
+        "sources": [
+          {
+            "name": "CSIS Aerospace Security Project",
+            "url": "https://aerospace.csis.org"
+          },
+          {
+            "name": "Digantara Space Situational Awareness Tracking",
+            "url": "https://digantara.co"
+          }
+        ]
+      },
+      {
+        "claim": "Constellation steering and electronically steerable SAR antennas maintain observation access even under dense monsoon cloud cover.",
+        "status": "Reported",
+        "sources": [
+          {
+            "name": "ESA Copernicus Sentinel-1 Technical Guides",
+            "url": "https://sentinels.copernicus.eu/web/sentinel/user-guides/sentinel-1-sar"
+          }
+        ]
+      },
+      {
+        "claim": "Gaofen and Yaogan formations coordinated synchronous optical and RF surveillance passes across the western maritime corridor.",
+        "status": "Unverified",
+        "sources": [
+          {
+            "name": "Public ELINT / SIGINT Constellation Analysis (CelesTrak)",
+            "url": "https://celestrak.org"
+          }
+        ]
+      }
+    ]
+  }
+]

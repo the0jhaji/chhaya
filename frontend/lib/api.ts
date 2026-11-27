@@ -1,10 +1,13 @@
 import type {
   Briefing,
+  CaseFileEntry,
   ChhayaAskResponse,
   ChhayaBriefCheck,
   ChhayaBriefResponse,
   ChhayaExposure,
   ChhayaPositions,
+  ManeuverResponse,
+  SindoorReplayResponse,
   QuestionAnswer,
   ReportedPattern,
   RouteReq,
@@ -112,16 +115,29 @@ export function askSimulationQuestion(simulationId: string, question: string) {
   });
 }
 
-export function analyzeDemoSite(site: { lat: number; lon: number }, hours: number, emitting: boolean, signal?: AbortSignal) {
+export function analyzeDemoSite(
+  site: { lat: number; lon: number },
+  hours: number,
+  emitting: boolean,
+  signal?: AbortSignal,
+  asOf?: string | null,
+) {
   return request<ChhayaExposure>("/chhaya/exposure", {
     method: "POST",
-    body: JSON.stringify({ lat: site.lat, lon: site.lon, hours, emitting }),
+    body: JSON.stringify({
+      lat: site.lat,
+      lon: site.lon,
+      hours,
+      emitting,
+      as_of: asOf || undefined,
+    }),
     signal,
   });
 }
 
-export function getChhayaPositions(hours: number, stepSeconds = 300, signal?: AbortSignal) {
+export function getChhayaPositions(hours: number, stepSeconds = 300, signal?: AbortSignal, asOf?: string | null) {
   const query = new URLSearchParams({ hours: String(hours), step_s: String(stepSeconds) });
+  if (asOf) query.set("as_of", asOf);
   return request<ChhayaPositions>(`/chhaya/positions?${query.toString()}`, { signal });
 }
 
@@ -161,3 +177,16 @@ export function planRouteExposure(req: RouteReq, signal?: AbortSignal) {
   });
 }
 
+
+export function getCaseFiles(signal?: AbortSignal) {
+  return request<CaseFileEntry[]>("/chhaya/case-files", { signal });
+}
+
+export function getManeuvers(signal?: AbortSignal) {
+  return request<ManeuverResponse>("/chhaya/maneuvers", { signal });
+}
+
+export function replaySindoor(asOf = "2025-05-06T00:00:00Z", signal?: AbortSignal) {
+  const query = new URLSearchParams({ as_of: asOf });
+  return request<SindoorReplayResponse>(`/chhaya/replay/sindoor?${query.toString()}`, { signal });
+}

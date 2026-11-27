@@ -205,6 +205,9 @@ export type ChhayaExposure = {
   hours: number;
   emitting: boolean;
   generated_utc: string;
+  historical?: boolean;
+  as_of?: string | null;
+  epochs_used?: Record<string, string>;
   exposure_score: number;
   quiet_hours?: number;
   next_quiet_window: { start_utc: string; end_utc: string } | null;
@@ -264,6 +267,8 @@ export type ChhayaSatellite = {
 
 export type ChhayaPositions = {
   generated_utc: string;
+  historical?: boolean;
+  as_of?: string | null;
   hours: number;
   step_s: number;
   satellites: ChhayaSatellite[];
@@ -375,3 +380,89 @@ export type RouteReq = {
   emitting?: boolean;
 };
 
+
+export type CaseFileSource = {
+  name: string;
+  url: string;
+};
+
+export type CaseFileItem = {
+  claim: string;
+  status: "Reported" | "Disputed" | "Unverified";
+  sources: CaseFileSource[];
+};
+
+export type CaseFileEntry = {
+  year: number;
+  title: string;
+  summary: string;
+  documented_not_recomputed?: boolean;
+  items: CaseFileItem[];
+};
+
+export type ManeuverEvent = {
+  epoch_iso: string;
+  prev_epoch_iso: string;
+  delta_a_km: number;
+  delta_a_corrected_km: number;
+  delta_inc_deg: number;
+  delta_ecc: number;
+  dt_days: number;
+  reasons: string[];
+  label: string;
+};
+
+export type ManeuverSatellite = {
+  satellite: string;
+  norad_id: number;
+  sensor?: string;
+  confidence: "Estimated" | "Computed" | "Unverified";
+  snapshots_count: number;
+  maneuver_detected: boolean;
+  explanation: string;
+  latest_elements?: {
+    a_km: number;
+    inc_deg: number;
+    ecc: number;
+    epoch_iso: string;
+  } | null;
+  latest_delta?: {
+    epoch_iso: string;
+    prev_epoch_iso: string;
+    delta_a_km: number;
+    delta_a_corrected_km: number;
+    delta_inc_deg: number;
+    delta_ecc: number;
+    dt_days: number;
+  } | null;
+  events: ManeuverEvent[];
+};
+
+export type ManeuverResponse = {
+  generated_utc: string;
+  thresholds: { delta_a_km: number; delta_inc_deg: number };
+  satellites: ManeuverSatellite[];
+};
+
+export type SindoorSatelliteComparison = {
+  satellite: string;
+  norad_id: number;
+  sensor: string;
+  effective_windows_before_may7: number;
+  effective_windows_after_may7: number;
+  mean_duration_before_s: number;
+  mean_duration_after_s: number;
+  change_detected: boolean;
+};
+
+export type SindoorReplayResponse = {
+  site: { name: string; lat: number; lon: number };
+  as_of: string;
+  boundary_utc: string;
+  historical: boolean;
+  change_detected: boolean;
+  summary_note: string;
+  satellites: SindoorSatelliteComparison[];
+  impact?: ChhayaImpact;
+  windows?: ChhayaWindow[];
+};

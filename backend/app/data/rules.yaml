@@ -19,3 +19,7 @@ rule_texts:
   optical_night: "Solar altitude below 5° (night pass) leaves the ground in darkness, preventing visible-light optical imaging (LOW risk)."
   optical_cloud_unknown: "Daylight pass (sun altitude >= 5°) without cloud forecast data; conservatively classified as possible optical access (MEDIUM risk)."
   rf_sensing: "RF/SIGINT collection pass with line-of-sight elevation above 5°, capable of intercepting active radio or radar emissions (EMISSION risk)."
+
+maneuver_thresholds:
+  delta_a_km: 1.0
+  delta_inc_deg: 0.01

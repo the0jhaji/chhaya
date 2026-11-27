@@ -17,6 +17,9 @@ import RoutePlannerPanel from "@/components/RoutePlannerPanel";
 import ExposureClock from "@/components/ExposureClock";
 import ActivityDrawer from "@/components/ActivityDrawer";
 import WhyRatingPanel from "@/components/WhyRatingPanel";
+import CaseFilesView from "@/components/CaseFilesView";
+import ManeuverWatchView from "@/components/ManeuverWatchView";
+import SindoorReplayView from "@/components/SindoorReplayView";
 import type { UserActivity } from "@/lib/types";
 import { PRESET_ROUTES } from "@/lib/chhaya-demo";
 import type { RouteResponse, RouteSamplePoint, RouteWaypoint } from "@/lib/types";
@@ -207,7 +210,11 @@ export default function ExposureConsole() {
   const [askError, setAskError] = useState("");
 
   const [analyticsOpen, setAnalyticsOpen] = useState(false);
-  const [analyticsTab, setAnalyticsTab] = useState<"impact" | "reported" | "route">("impact");
+  const [asOf, setAsOf] = useState<string | null>(null);
+  const [customEpochInput, setCustomEpochInput] = useState("");
+  const [analyticsTab, setAnalyticsTab] = useState<
+    "impact" | "reported" | "route" | "case-files" | "maneuvers" | "sindoor-replay"
+  >("impact");
   const [routeWaypoints, setRouteWaypoints] = useState<RouteWaypoint[]>(PRESET_ROUTES[0].waypoints);
   const [routeActivePoints, setRouteActivePoints] = useState<RouteSamplePoint[] | null>(null);
   const [selectedRouteDeparture, setSelectedRouteDeparture] = useState<string | null>(null);
@@ -273,41 +280,49 @@ export default function ExposureConsole() {
   }, []);
 
   // Coordinated fetch with AbortController
-  const load = useCallback(async (targetSite: DemoSite, targetHours: number, targetEmitting: boolean) => {
-    const id = ++requestId.current;
-    askRequestId.current += 1;
-    setAskLoading(false);
-    setAskError("");
+  const load = useCallback(
+    async (
+      targetSite: DemoSite,
+      targetHours: number,
+      targetEmitting: boolean,
+      targetAsOf: string | null = asOf,
+    ) => {
+      const id = ++requestId.current;
+      askRequestId.current += 1;
+      setAskLoading(false);
+      setAskError("");
 
-    if (abortControllerRef.current) {
-      abortControllerRef.current.abort();
-    }
-    const controller = new AbortController();
-    abortControllerRef.current = controller;
+      if (abortControllerRef.current) {
+        abortControllerRef.current.abort();
+      }
+      const controller = new AbortController();
+      abortControllerRef.current = controller;
 
-    setLoading(true);
-    setPositionLoading(true);
-    setError("");
-    setPositionError("");
-    setBriefError("");
-    setLlmBrief(null);
-    setLlmBriefError("");
-    setLlmBriefLoading(false);
+      setLoading(true);
+      setPositionLoading(true);
+      setError("");
+      setPositionError("");
+      setBriefError("");
+      setLlmBrief(null);
+      setLlmBriefError("");
+      setLlmBriefLoading(false);
 
-    try {
-      const [exposure, orbitResult] = await Promise.allSettled([
-        analyzeDemoSite(targetSite, targetHours, targetEmitting, controller.signal),
-        getChhayaPositions(targetHours, 300, controller.signal),
-      ]);
+      try {
+        const [exposure, orbitResult] = await Promise.allSettled([
+          analyzeDemoSite(targetSite, targetHours, targetEmitting, controller.signal, targetAsOf),
+          getChhayaPositions(targetHours, 300, controller.signal, targetAsOf),
+        ]);
 
-      if (id !== requestId.current) return;
+        if (id !== requestId.current) return;
 
-      if (exposure.status === "fulfilled") {
-        setResult(exposure.value);
-        setLastUpdatedMs(Date.now());
-        const generated = Date.parse(exposure.value.generated_utc);
-        setSelectedMs(Number.isFinite(generated) ? generated : Date.now());
-      } else {
+        if (exposure.status === "fulfilled") {
+          setResult(exposure.value);
+          setLastUpdatedMs(Date.now());
+          const generated = targetAsOf
+            ? Date.parse(targetAsOf)
+            : Date.parse(exposure.value.generated_utc);
+          setSelectedMs(Number.isFinite(generated) ? generated : Date.now());
+        } else {
         if (!(exposure.reason instanceof DOMException && exposure.reason.name === "AbortError")) {
           setError(exposure.reason instanceof Error ? exposure.reason.message : "Site analysis failed.");
         }
@@ -340,7 +355,7 @@ export default function ExposureConsole() {
         setPositionLoading(false);
       }
     }
-  }, []);
+  }, [asOf]);
 
   // Initial load
   useEffect(() => {
@@ -351,13 +366,28 @@ export default function ExposureConsole() {
     };
   }, [load, site, hours, emitting]);
 
-  // Auto-refresh every 10 minutes
+  const handleSetAsOf = useCallback(
+    (newAsOf: string | null) => {
+      setAsOf(newAsOf);
+      if (newAsOf) {
+        const ms = Date.parse(newAsOf);
+        if (Number.isFinite(ms)) setSelectedMs(ms);
+      } else {
+        setSelectedMs(Date.now());
+      }
+      void load(site, hours, emitting, newAsOf);
+    },
+    [site, hours, emitting, load],
+  );
+
+  // Auto-refresh every 10 minutes (only in live mode)
   useEffect(() => {
+    if (asOf) return;
     const refreshTimer = window.setInterval(() => {
-      void load(site, hours, emitting);
+      void load(site, hours, emitting, null);
     }, 10 * 60 * 1000);
     return () => window.clearInterval(refreshTimer);
-  }, [load, site, hours, emitting]);
+  }, [load, site, hours, emitting, asOf]);
 
   // Handle Preset selection
   const handleSelectPreset = (presetId: string) => {
@@ -603,6 +633,24 @@ export default function ExposureConsole() {
         </div>
       </header>
 
+      {/* Historical Replay Warning Banner */}
+      {(result?.historical || asOf) && (
+        <div className="historical-replay-banner">
+          <div className="historical-banner-content">
+            <span className="historical-badge">⚠️ HISTORICAL REPLAY</span>
+            <strong>
+              Recomputed from archived orbit data (Epoch: {asOf ?? result?.as_of ?? "Historical"})
+            </strong>
+            <span className="historical-desc">
+              Shows what an exposure forecast would have indicated at that epoch, not what was observed.
+            </span>
+          </div>
+          <button className="historical-exit-btn" onClick={() => handleSetAsOf(null)}>
+            Return to Live (Now)
+          </button>
+        </div>
+      )}
+
       {/* Live Auto-Refresh & Advisory Banner */}
       <div className="demo-banner">
         <span>PUBLIC ORBIT ENGINE</span>
@@ -698,6 +746,61 @@ export default function ExposureConsole() {
             </span>
             <input type="checkbox" checked={emitting} onChange={(event) => setEmitting(event.target.checked)} />
           </label>
+
+          {/* Time Machine / Orbit Epoch Control */}
+          <div className="time-machine-group">
+            <div className="section-title" style={{ marginBottom: 4 }}>
+              <div>
+                <small>ORBIT REPLAY EPOCH</small>
+                <h3 style={{ fontSize: 13, margin: 0, color: "#f0f6fc" }}>Time machine</h3>
+              </div>
+              {asOf && <span className="time-machine-active-badge">Historical</span>}
+            </div>
+            <div className="time-machine-presets">
+              <button
+                type="button"
+                className={`time-preset-btn ${!asOf ? "active" : ""}`}
+                onClick={() => handleSetAsOf(null)}
+              >
+                Now (Live)
+              </button>
+              <button
+                type="button"
+                className={`time-preset-btn ${asOf === "2025-05-06T00:00:00Z" ? "active" : ""}`}
+                onClick={() => {
+                  const jamnagar = DEMO_SITES.find((s) => s.id === "jamnagar");
+                  if (jamnagar) {
+                    setSite(jamnagar);
+                    setInputLat(jamnagar.lat.toFixed(4));
+                    setInputLon(jamnagar.lon.toFixed(4));
+                  }
+                  handleSetAsOf("2025-05-06T00:00:00Z");
+                }}
+              >
+                6 May 2025 (Sindoor)
+              </button>
+            </div>
+            <div className="custom-epoch-input">
+              <input
+                type="text"
+                placeholder="YYYY-MM-DDTHH:MM:SSZ"
+                value={customEpochInput}
+                onChange={(e) => setCustomEpochInput(e.target.value)}
+                className="epoch-text-input"
+              />
+              <button
+                type="button"
+                className="apply-epoch-btn"
+                onClick={() => {
+                  if (customEpochInput.trim()) {
+                    handleSetAsOf(customEpochInput.trim());
+                  }
+                }}
+              >
+                Set Epoch
+              </button>
+            </div>
+          </div>
 
           <div className="site-coordinates">
             <small>CURRENT EVALUATION SITE</small>
@@ -1102,6 +1205,27 @@ export default function ExposureConsole() {
               >
                 Route planner
               </button>
+              <button
+                role="tab"
+                aria-selected={analyticsTab === "case-files"}
+                onClick={() => setAnalyticsTab("case-files")}
+              >
+                Case files
+              </button>
+              <button
+                role="tab"
+                aria-selected={analyticsTab === "maneuvers"}
+                onClick={() => setAnalyticsTab("maneuvers")}
+              >
+                Maneuver watch
+              </button>
+              <button
+                role="tab"
+                aria-selected={analyticsTab === "sindoor-replay"}
+                onClick={() => setAnalyticsTab("sindoor-replay")}
+              >
+                Sindoor replay
+              </button>
             </div>
 
             {analyticsTab === "impact" ? (
@@ -1207,6 +1331,12 @@ export default function ExposureConsole() {
                     </article>
                   ))}
               </section>
+            ) : analyticsTab === "case-files" ? (
+              <CaseFilesView />
+            ) : analyticsTab === "maneuvers" ? (
+              <ManeuverWatchView />
+            ) : analyticsTab === "sindoor-replay" ? (
+              <SindoorReplayView />
             ) : (
               <RoutePlannerPanel
                 timezone={timezone}
@@ -1255,6 +1385,9 @@ export default function ExposureConsole() {
             </p>
             <p>
               <strong>Route exposure planner:</strong> Routes and waypoints are modeled purely for in-session geometric line-of-sight exposure analysis against public satellite catalogs and public cloud forecasts to evaluate alternative departure times. User waypoints and coordinates are processed entirely in memory and are never stored or logged. No real military corridors, forward bases, or tactical installations are modeled or referenced.
+            </p>
+            <p>
+              <strong>Historical replays & Time Machine:</strong> Historical replays show what an exposure forecast would have indicated at that epoch based on archived orbit data and weather reanalysis, not what was observed. They cannot show that any ground event would have changed.
             </p>
             <p>
               <strong>Exposure clock & activities:</strong> The 24-hour radial dial and user-registered activities are designed strictly for personal exposure awareness and schedule review. Activities entered by the user are stored only in the browser (sessionStorage) and are never uploaded, logged, or shared. All overlap calculations are executed locally in your browser session. The system models what <em>CAN</em> observe a location, not what <em>IS</em> observing.
