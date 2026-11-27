@@ -342,3 +342,38 @@ Phase 2 items requested for that pass were implemented. Cesium, globe controls, 
 - The backend-only start was verified and readiness-checked. A standalone frontend launch was not started because the existing frontend port was occupied; the runner reported this conflict clearly. The combined start above served both services.
 - No visual/browser test, live Groq call, or interactive-terminal Windows shutdown test was performed.
 - `node --check scripts/chhaya.mjs`, `git diff --check`, and `docker compose config --quiet` completed successfully. POSIX `sh -n` validation was unavailable because `sh` is not installed in this Windows environment.
+
+## Frontend Integration — Public Orbit Demo Advisory
+
+### Completed
+
+- Replaced the default page entry with a fixed-region demo workspace: top status bar, fictional site controls, Cesium globe hero, independently scrolling advisory/provenance panel, and bottom orbit/exposure timeline. The existing Phase 1–6 synthetic scenario console remains available through the clearly labeled “Synthetic mode” switch.
+- Added three fixed, readonly fictional ocean demo presets. Latitude/longitude are displayed but cannot be changed to arbitrary real locations. The horizon and the model RF-emitting input call the existing `POST /chhaya/exposure` endpoint.
+- Added typed client calls and response types for `/chhaya/exposure`, `/chhaya/positions`, and `/chhaya/brief-check`.
+- Added a ticking countdown based on backend absolute UTC timestamps, backend score display, current selected-time modeled risk, confidence/source badges, TLE age, cloud-source status, and skipped-source messaging.
+- Added a lazy Cesium globe that renders backend satellite tracks colored by sensor type, labels the fixed demo site, allows selecting a track, and updates the globe clock when the timeline time changes. Camera framing is performed when the selected site/track payload changes, not on each clock tick.
+- Added a 72-hour horizon timeline with returned windows, a quiet-interval band, uncertainty-width cues, current-time and selected-time markers, and bar selection that sets the globe time and satellite selection.
+- Added a compact analytics drawer and a static About and limitations dialog explaining modeled visibility versus confirmed observation/tasking, provenance, uncertainty, and demo-only positioning.
+- Added a result-grounded rule-based briefing panel and selected-result Q&A responses that only use available backend fields, explicitly state when requested detail is absent, and avoid echoing the backend's tactical advisory text.
+- Added loading, partial-source, backend error, retry, empty-window, and globe error states. Site/horizon/input changes clear prior result state and request sequencing discards stale responses.
+- Kept all demo coordinates fictional and fixed. UI copy identifies values as model outputs, not real-world observations, forecasts, or probabilities.
+- Files created: `frontend/components/ExposureConsole.tsx`, `frontend/components/ExposureGlobe.tsx`, `frontend/lib/chhaya-demo.ts`.
+- Files modified: `frontend/app/page.tsx`, `frontend/app/globals.css`, `frontend/lib/api.ts`, `frontend/lib/types.ts`, and this file.
+
+### Not completed / limitations
+
+- The existing `/chhaya/brief-check` route supplies a deterministic grounding template and does not call Groq. This UI labels the output “Grounded · deterministic rule-based template”; it does not claim the exposure summary is Groq-generated.
+- Contextual questions are answered by a small local intent-to-result-field mapping, not an LLM. It supports score/metric, window/event, satellite/sensor comparison, and limitation/source questions; other questions state that the requested information is unavailable in the result.
+- The user-requested Operation Sindoor claim was not displayed: it is an unverified, conflict-specific assertion. The page instead presents a generic demo-only note about the limits of public orbit geometry.
+- The exposure backend's catalog may include entries marked unverified. Its output is displayed with source/confidence status and only over the fixed dummy ocean sites; provider freshness and runtime availability still depend on external services.
+- `LIVE` indicates a successful current backend response, not a guarantee that each underlying public source is live; source-level labels and age remain visible. A distinct cached-data response contract is not exposed by this backend.
+- No browser automation is configured, so responsive appearance, Cesium interaction, and the complete user interaction flow were not visually/manual browser-verified.
+- No automated frontend tests were added; the existing frontend has no test runner. Backend engine files and tests were already present as uncommitted work when this integration task began and were not authored in this frontend pass.
+
+### Validation
+
+- `node node_modules\\eslint\\bin\\eslint.js app\\page.tsx components\\ExposureConsole.tsx components\\ExposureGlobe.tsx lib\\chhaya-demo.ts lib\\api.ts lib\\types.ts` — **exit 0**, no diagnostics.
+- `npx tsc --noEmit` — **exit 0**.
+- `npm run build` — **exit 0**, Next.js compiled and generated the static `/` page. Existing warning: `frontend/lib/analytics.ts:53` unused `_last`.
+- Backend OpenAPI import check via `backend/.venv/Scripts/python.exe -c "import app.main; ..."` — confirmed `/chhaya/exposure`, `/chhaya/positions`, and `/chhaya/brief-check` are registered.
+- A full browser session and live provider request were not performed; actual third-party data availability and responsive/interaction behavior remain unverified.

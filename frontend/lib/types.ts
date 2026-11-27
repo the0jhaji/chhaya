@@ -141,3 +141,59 @@ export type Briefing = {
 };
 
 export type QuestionAnswer = { answer: string; grounded: boolean };
+
+export type ChhayaWindow = {
+  satellite: string;
+  sensor: string;
+  start_utc: string;
+  end_utc: string;
+  uncertainty_s: number;
+  risk: "HIGH" | "MEDIUM" | "LOW" | "EMISSION";
+  reason_code: string;
+  advisory: { label: string; text: string; note: string };
+  pass_confidence: "Computed" | "Estimated" | "Unverified";
+  spec_confidence: "Computed" | "Estimated" | "Unverified";
+  source: string | null;
+};
+
+export type ChhayaExposure = {
+  site: { lat: number; lon: number };
+  hours: number;
+  emitting: boolean;
+  generated_utc: string;
+  exposure_score: number;
+  next_quiet_window: { start_utc: string; end_utc: string } | null;
+  next_high_exposure_utc: string | null;
+  windows: ChhayaWindow[];
+  freshness: {
+    tles: { satellite: string; tle_age_days: number; source: string }[];
+    cloud_source: string;
+  };
+  skipped: string[];
+  disclaimer: string;
+};
+
+export type ChhayaSatellite = {
+  satellite: string;
+  norad_id: number;
+  sensor: string;
+  confidence: "Computed" | "Estimated" | "Unverified";
+  source: string;
+  tle_source: string;
+  track: [string, number, number, number][];
+};
+
+export type ChhayaPositions = {
+  generated_utc: string;
+  hours: number;
+  step_s: number;
+  satellites: ChhayaSatellite[];
+  skipped: string[];
+};
+
+export type ChhayaBriefCheck = {
+  brief: string;
+  grounded: boolean;
+  fallback?: boolean;
+  unsupported_numbers?: number[];
+};

@@ -1,8 +1,8 @@
 # CHHAYA
 
-CHHAYA is a synthetic geospatial scenario simulation and analysis prototype. Simulation outputs are fictional and are not real-world observations.
+CHHAYA is a geospatial simulation and demo interpretation prototype. Its original scenarios are synthetic; the optional public-orbit demo shows calculated geometry only over fixed fictional ocean coordinates. Neither mode reports confirmed real-world observations.
 
-The advisory explains synthetic simulation results for research and education. It does not track real units, forecast operational surveillance, or provide military movement, concealment, emission-control, or route recommendations.
+The advisory explains simulation/demo results for research and education. It does not confirm observation or tasking, track real units, or provide operational movement, concealment, emission-control, or route recommendations.
 
 ## Prerequisites
 
@@ -111,4 +111,4 @@ docker compose up --build
 
 ## Current project status
 
-Phases 0–6 are implemented: project foundation, deterministic synthetic simulations, Cesium globe and playback, analytics, Groq-backed simulation advisory, integration reliability, and local developer commands. Results are kept in process memory and are lost when the backend restarts. See `project_completion.md` for detailed implementation and validation status.
+Phases 0–6 are implemented: project foundation, deterministic synthetic simulations, Cesium globe and playback, analytics, Groq-backed synthetic-simulation advisory, integration reliability, and local developer commands. The public-orbit demo frontend is integrated with the `/chhaya` backend endpoints. Its current briefing is a grounded rule-based template and its Q&A is limited to selected result fields; this path does not call Groq. Orbit geometry cannot establish actual observation or tasking. Results are kept in process memory and are lost when the backend restarts. See `project_completion.md` for detailed implementation and validation status.

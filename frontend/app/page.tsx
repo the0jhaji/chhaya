@@ -1,5 +1,5 @@
-import SimulationConsole from "@/components/SimulationConsole";
+import ExposureConsole from "@/components/ExposureConsole";
 
 export default function Home() {
-  return <SimulationConsole />;
+  return <ExposureConsole />;
 }

@@ -1,4 +1,4 @@
-import type { Briefing, QuestionAnswer, RunOptions, Scenario, ScenarioSummary, SimulationResult } from "@/lib/types";
+import type { Briefing, ChhayaBriefCheck, ChhayaExposure, ChhayaPositions, QuestionAnswer, RunOptions, Scenario, ScenarioSummary, SimulationResult } from "@/lib/types";
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8000";
 
@@ -91,5 +91,24 @@ export function generateBriefing(simulationId: string) {
 export function askSimulationQuestion(simulationId: string, question: string) {
   return request<QuestionAnswer>(`/api/advisory/${encodeURIComponent(simulationId)}/question`, {
     method: "POST", body: JSON.stringify({ question }),
+  });
+}
+
+export function analyzeDemoSite(site: { lat: number; lon: number }, hours: number, emitting: boolean) {
+  return request<ChhayaExposure>("/chhaya/exposure", {
+    method: "POST",
+    body: JSON.stringify({ lat: site.lat, lon: site.lon, hours, emitting }),
+  });
+}
+
+export function getChhayaPositions(hours: number, stepSeconds = 300) {
+  const query = new URLSearchParams({ hours: String(hours), step_s: String(stepSeconds) });
+  return request<ChhayaPositions>(`/chhaya/positions?${query.toString()}`);
+}
+
+export function checkChhayaBrief(result: ChhayaExposure) {
+  return request<ChhayaBriefCheck>("/chhaya/brief-check", {
+    method: "POST",
+    body: JSON.stringify({ result }),
   });
 }
