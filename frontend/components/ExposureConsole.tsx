@@ -732,7 +732,7 @@ export default function ExposureConsole() {
           <Image
             src="/logo.png"
             alt="CHHAYA"
-            width={150}
+            width={185}
             height={50}
             priority
             className="brand-logo-img"
