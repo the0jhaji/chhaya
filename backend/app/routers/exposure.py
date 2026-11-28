@@ -1,3 +1,4 @@
+from ..chhaya_engine.whatif import simulate_whatif
 import json
 from pathlib import Path
 from fastapi import APIRouter, HTTPException, Query
@@ -123,6 +124,33 @@ def route_planner(req: RouteReq):
             search_hours=req.search_hours,
             step_min=req.step_min,
             emitting=req.emitting,
+        )
+    except ValueError as ex:
+        raise HTTPException(status_code=400, detail=str(ex))
+
+
+class WhatIfReq(BaseModel):
+    lat: float = Field(ge=-90.0, le=90.0)
+    lon: float = Field(ge=-180.0, le=180.0)
+    hours: int = Field(72, ge=1, le=96)
+    emitting: bool = False
+    satellite: str = Field(..., min_length=1)
+    delta_a_km: float = Field(0.0, ge=-50.0, le=50.0)
+    reach_km: float | None = None
+    maneuver_at_hours: float = Field(0.0, ge=0.0)
+
+@router.post("/whatif")
+def whatif(req: WhatIfReq):
+    try:
+        return simulate_whatif(
+            lat=req.lat,
+            lon=req.lon,
+            hours=req.hours,
+            emitting=req.emitting,
+            satellite_name=req.satellite,
+            delta_a_km=req.delta_a_km,
+            reach_km=req.reach_km,
+            maneuver_at_hours=req.maneuver_at_hours,
         )
     except ValueError as ex:
         raise HTTPException(status_code=400, detail=str(ex))

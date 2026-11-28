@@ -473,3 +473,37 @@ export type SindoorReplayResponse = {
   impact?: ChhayaImpact;
   windows?: ChhayaWindow[];
 };
+
+
+export type WhatIfDiff = {
+  score_delta: number;
+  windows_added: number;
+  windows_removed: number;
+  windows_shifted_s: number;
+  quiet_hours_delta: number;
+  risk_class_changes: number;
+};
+
+export type WhatIfResult = {
+  baseline: {
+    exposure_score: number;
+    quiet_hours: number;
+    windows: ChhayaWindow[];
+  };
+  scenario: {
+    satellite: string;
+    delta_a_km: number;
+    reach_km: number;
+    maneuver_at_hours: number;
+    a_orig_km?: number;
+    a_new_km?: number;
+    exposure_score: number;
+    quiet_hours: number;
+    windows: ChhayaWindow[];
+    target_windows: ChhayaWindow[];
+    track?: [string, number, number, number][];
+  };
+  diff: WhatIfDiff;
+  labels: string[];
+  assumptions: string[];
+};

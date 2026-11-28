@@ -3,8 +3,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import Image from "next/image";
-import { analyzeDemoSite, askChhaya, checkChhayaBrief, generateChhayaBrief, getChhayaPositions, getReportedPattern } from "@/lib/api";
-import type { ChhayaAskResponse, ChhayaBriefCheck, ChhayaBriefResponse, ChhayaExposure, ChhayaPositions, ChhayaWindow, ReportedPattern } from "@/lib/types";
+import { analyzeDemoSite, askChhaya, checkChhayaBrief, generateChhayaBrief, getChhayaPositions, getReportedPattern, simulateWhatIf } from "@/lib/api";
+import type { ChhayaAskResponse, ChhayaBriefCheck, ChhayaBriefResponse, ChhayaExposure, ChhayaPositions, ChhayaWindow, ReportedPattern, WhatIfResult } from "@/lib/types";
 import {
   countdown,
   DEMO_SITES,
@@ -17,6 +17,7 @@ import {
 import SimulationConsole from "@/components/SimulationConsole";
 import RoutePlannerPanel from "@/components/RoutePlannerPanel";
 import ExposureClock from "@/components/ExposureClock";
+import WhatIfPanel from "@/components/WhatIfPanel";
 import ActivityDrawer from "@/components/ActivityDrawer";
 import WhyRatingPanel from "@/components/WhyRatingPanel";
 import CaseFilesView from "@/components/CaseFilesView";
@@ -83,6 +84,8 @@ function Timeline({
   onSelect,
   onSatellite,
   onSelectWindow,
+  whatIfResult,
+  onResetWhatIf,
 }: {
   result: ChhayaExposure | null;
   selectedMs: number;
@@ -92,6 +95,8 @@ function Timeline({
   onSelect: (ms: number) => void;
   onSatellite: (name: string) => void;
   onSelectWindow?: (win: ChhayaWindow) => void;
+  whatIfResult?: WhatIfResult | null;
+  onResetWhatIf?: () => void;
 }) {
   const start = result ? Date.parse(result.generated_utc) : nowMs;
   const end = start + (result?.hours ?? 72) * 3600000;
@@ -99,8 +104,47 @@ function Timeline({
   const position = (ms: number) => Math.min(100, Math.max(0, ((ms - start) / range) * 100));
   const quiet = result?.next_quiet_window;
 
+  const displayWindows = useMemo(() => {
+    if (!whatIfResult || !result) return (result?.windows ?? []).map((w: ChhayaWindow) => ({ ...w, isOutline: false }));
+    const targetSat = whatIfResult.scenario.satellite;
+    const items: (ChhayaWindow & { isOutline?: boolean })[] = [];
+
+    // Baseline windows of target satellite as outlines
+    const baseTargetWins = whatIfResult.baseline.windows.filter((w) => w.satellite === targetSat);
+    for (const bw of baseTargetWins) {
+      items.push({ ...bw, isOutline: true });
+    }
+    // Scenario windows of target satellite as filled
+    const scenTargetWins = whatIfResult.scenario.target_windows || [];
+    for (const sw of scenTargetWins) {
+      items.push({ ...sw, isOutline: false });
+    }
+    // Unaffected satellites from current result
+    const otherWins = result.windows.filter((w) => w.satellite !== targetSat);
+    for (const ow of otherWins) {
+      items.push({ ...ow, isOutline: false });
+    }
+    return items;
+  }, [result, whatIfResult]);
+
   return (
     <div className="timeline-wrap">
+      {whatIfResult && (
+        <div className="whatif-timeline-banner">
+          <span className="hypothetical-badge">Hypothetical</span>
+          <span className="whatif-banner-metric">
+            Score: <strong>{whatIfResult.baseline.exposure_score.toFixed(3)} → {whatIfResult.scenario.exposure_score.toFixed(3)} ({whatIfResult.diff.score_delta > 0 ? `+${whatIfResult.diff.score_delta.toFixed(3)}` : whatIfResult.diff.score_delta.toFixed(3)})</strong>
+          </span>
+          <span className="whatif-banner-metric">
+            Quiet: <strong>{whatIfResult.baseline.quiet_hours}h → {whatIfResult.scenario.quiet_hours}h ({whatIfResult.diff.quiet_hours_delta > 0 ? `+${whatIfResult.diff.quiet_hours_delta}` : whatIfResult.diff.quiet_hours_delta}h)</strong>
+          </span>
+          {onResetWhatIf && (
+            <button type="button" className="whatif-reset-pill" onClick={onResetWhatIf}>
+              ↺ Reset
+            </button>
+          )}
+        </div>
+      )}
       <div className="timeline-axis">
         <span>{formatTimeLabel(start, timezone)}</span>
         <span>{result ? `${result.hours}-hour modeled horizon` : "72-hour modeled horizon"}</span>
@@ -117,26 +161,30 @@ function Timeline({
             }}
           />
         )}
-        {result?.windows.map((window, index) => {
+        {displayWindows.map((window, index) => {
           const left = position(Date.parse(window.start_utc));
           const right = position(Date.parse(window.end_utc));
           const uncertainty = Math.max(0.12, (window.uncertainty_s / range) * 100);
           const isActive = nowMs >= Date.parse(window.start_utc) && nowMs <= Date.parse(window.end_utc);
           const isSelected = selectedSatellite === window.satellite;
+          const isOutline = Boolean(window.isOutline);
           // Ensure optical passes are not too thin; minimum 1.4% width for optical, 0.9% for others
           const minWidthPct = window.sensor === "OPTICAL" ? 1.4 : 0.9;
           const barWidth = Math.max(minWidthPct, right - left);
 
           return (
             <button
-              key={`${window.satellite}-${window.start_utc}-${index}`}
-              className={`window-bar ${isActive ? "active-window" : ""} ${isSelected ? "selected-window" : ""}`}
-              title={`${window.satellite} (${window.sensor}) · ${window.risk} · ${formatTimeLabel(window.start_utc, timezone)}`}
+              key={`${window.satellite}-${window.start_utc}-${index}-${isOutline ? "outline" : "filled"}`}
+              className={`window-bar ${isActive ? "active-window" : ""} ${isSelected ? "selected-window" : ""} ${isOutline ? "window-bar-outline" : "window-bar-filled"}`}
+              title={`${window.satellite} (${window.sensor}) ${isOutline ? "[Baseline outline]" : "[What-If/Active]"} · ${window.risk} · ${formatTimeLabel(window.start_utc, timezone)}`}
               aria-label={`Select ${window.satellite} ${window.risk} window at ${formatTimeLabel(window.start_utc, timezone)}`}
               style={{
                 left: `${left}%`,
                 width: `${barWidth}%`,
-                backgroundColor: riskColor[window.risk],
+                backgroundColor: isOutline ? "transparent" : riskColor[window.risk],
+                border: isOutline ? `2px dashed ${riskColor[window.risk]}` : undefined,
+                boxShadow: isOutline ? `inset 0 0 4px ${riskColor[window.risk]}` : undefined,
+                zIndex: isOutline ? 2 : 3,
               }}
               onClick={() => {
                 onSelect(Date.parse(window.start_utc));
@@ -167,6 +215,12 @@ function Timeline({
       </div>
       <div className="timeline-legend">
         <span><i style={{ background: "#70b58b" }} />Quiet window</span>
+        {whatIfResult && (
+          <>
+            <span><i style={{ background: "transparent", border: "2px dashed #e8ad4a" }} />Baseline (outline)</span>
+            <span><i style={{ background: "#e8ad4a" }} />Scenario (filled)</span>
+          </>
+        )}
         <span><i style={{ background: "#d36b4f" }} />High exposure</span>
         <span><i style={{ background: "#e8ad4a" }} />Medium exposure</span>
         <span><i style={{ background: "#b49bd2" }} />RF sensing</span>
@@ -228,6 +282,92 @@ export default function ExposureConsole() {
   const [asOf, setAsOf] = useState<string | null>(null);
   const [customEpochInput, setCustomEpochInput] = useState("");
   const [railCollapsed, setRailCollapsed] = useState(false);
+
+  // What-If hypothetical simulation state
+  const AVAILABLE_WHATIF_SATELLITES = useMemo(() => [
+    { name: "Sentinel-1A", sensor: "SAR", defaultReach: 400, minReach: 160, maxReach: 800 },
+    { name: "Sentinel-2A", sensor: "OPTICAL", defaultReach: 145, minReach: 58, maxReach: 290 },
+    { name: "Gaofen-11 (from public reporting)", sensor: "OPTICAL", defaultReach: 250, minReach: 100, maxReach: 400 },
+    { name: "Yaogan-30 (from public reporting)", sensor: "RF", defaultReach: 250, minReach: 100, maxReach: 400 },
+  ], []);
+
+  const [whatIfActive, setWhatIfActive] = useState(false);
+  const [whatIfSat, setWhatIfSat] = useState<string>("Sentinel-1A");
+  const [whatIfDeltaA, setWhatIfDeltaA] = useState<number>(0);
+  const [whatIfReach, setWhatIfReach] = useState<number>(400);
+  const [whatIfLoading, setWhatIfLoading] = useState(false);
+  const [whatIfResult, setWhatIfResult] = useState<WhatIfResult | null>(null);
+  const [whatIfError, setWhatIfError] = useState<string | null>(null);
+  const whatIfAbortRef = useRef<AbortController | null>(null);
+
+  const handleSelectWhatIfSat = (satName: string) => {
+    setWhatIfSat(satName);
+    const found = AVAILABLE_WHATIF_SATELLITES.find((s) => s.name === satName);
+    if (found) {
+      setWhatIfReach(found.defaultReach);
+    }
+  };
+
+  const handleResetWhatIf = () => {
+    setWhatIfDeltaA(0);
+    const found = AVAILABLE_WHATIF_SATELLITES.find((s) => s.name === whatIfSat);
+    if (found) {
+      setWhatIfReach(found.defaultReach);
+    }
+  };
+
+  // Debounce 300 ms and cancel in-flight requests
+  useEffect(() => {
+    if (!whatIfActive) {
+      if (whatIfAbortRef.current) {
+        whatIfAbortRef.current.abort();
+        whatIfAbortRef.current = null;
+      }
+      setWhatIfResult(null);
+      setWhatIfLoading(false);
+      setWhatIfError(null);
+      return;
+    }
+
+    if (whatIfAbortRef.current) {
+      whatIfAbortRef.current.abort();
+    }
+    const controller = new AbortController();
+    whatIfAbortRef.current = controller;
+
+    setWhatIfLoading(true);
+    setWhatIfError(null);
+
+    const timer = setTimeout(async () => {
+      try {
+        const data = await simulateWhatIf(
+          {
+            lat: site.lat,
+            lon: site.lon,
+            hours,
+            emitting,
+            satellite: whatIfSat,
+            delta_a_km: whatIfDeltaA,
+            reach_km: whatIfReach,
+            maneuver_at_hours: 0,
+          },
+          controller.signal
+        );
+        setWhatIfResult(data);
+        setWhatIfLoading(false);
+      } catch (err: unknown) {
+        if ((err as Error).name !== "AbortError") {
+          setWhatIfError((err as Error).message || "Failed to compute what-if scenario");
+          setWhatIfLoading(false);
+        }
+      }
+    }, 300);
+
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [whatIfActive, whatIfSat, whatIfDeltaA, whatIfReach, site.lat, site.lon, hours, emitting]);
   const [analyticsTab, setAnalyticsTab] = useState<
     "impact" | "reported" | "route" | "case-files" | "maneuvers" | "sindoor-replay"
   >("impact");
@@ -971,6 +1111,23 @@ export default function ExposureConsole() {
             </div>
           </div>
 
+          {/* What-If Orbit & Reach Controls */}
+          <WhatIfPanel
+            isActive={whatIfActive}
+            onToggleActive={setWhatIfActive}
+            satellite={whatIfSat}
+            onSelectSatellite={handleSelectWhatIfSat}
+            deltaA={whatIfDeltaA}
+            onChangeDeltaA={setWhatIfDeltaA}
+            reachKm={whatIfReach}
+            onChangeReachKm={setWhatIfReach}
+            loading={whatIfLoading}
+            result={whatIfResult}
+            error={whatIfError}
+            onReset={handleResetWhatIf}
+            availableSatellites={AVAILABLE_WHATIF_SATELLITES}
+          />
+
           <div className="site-coordinates">
             <small>CURRENT EVALUATION SITE</small>
             <p>{site.name}</p>
@@ -1028,6 +1185,7 @@ export default function ExposureConsole() {
               onSelectSatellite={setSelectedSatellite}
               onPickLocation={handlePickLocation}
               routeMode={analyticsOpen && analyticsTab === "route"}
+              whatIfScenario={whatIfActive && whatIfResult ? whatIfResult.scenario : null}
               routeWaypoints={routeWaypoints}
               routePoints={routeActivePoints}
               routeActiveTimeMs={routeActiveTimeMs}
@@ -1337,6 +1495,8 @@ export default function ExposureConsole() {
               onSelect={setSelectedMs}
               onSatellite={setSelectedSatellite}
               onSelectWindow={handleTimelineSelect}
+              whatIfResult={whatIfActive ? whatIfResult : null}
+              onResetWhatIf={handleResetWhatIf}
             />
           </>
         ) : (
@@ -1351,6 +1511,8 @@ export default function ExposureConsole() {
             activities={activities}
             onOpenActivityDrawer={openActivityDrawer}
             onOpenWhyPanel={() => {}}
+            whatIfResult={whatIfActive ? whatIfResult : null}
+            onResetWhatIf={handleResetWhatIf}
           />
         )}
       </section>
@@ -1593,6 +1755,9 @@ export default function ExposureConsole() {
             </p>
             <p>
               <strong>Reach model:</strong> Sensor observation capability is modeled by ground reach distance from the sub-satellite point rather than off-nadir angles. Minimum elevation is computed deterministically as el = degrees(atan2(cos(θ) - R / (R + alt), sin(θ))) where θ = reach / R and R = 6,371 km. Seed specifications: Sentinel-2A at 145 km ground reach (<span className="badge-computed">Published</span> swath/2, ESA MSI), Sentinel-1A at 400 km (<span className="badge-estimated">Estimated</span> EW swath upper bound), and unverified entries default to 250 km (<span className="badge-unverified">Unverified</span>, sensitivity bounds 100–400 km). RF sensors retain their fixed 5° line-of-sight elevation threshold.
+            </p>
+            <p>
+              <strong>What-If hypothetical modeling:</strong> <span className="hypothetical-badge">Hypothetical</span> The What-If feature illustrates how a hypothetical satellite orbit semi-major axis shift (Δa ∈ [-50, +50] km) or sensor ground reach override alters geometric pass timings and quiet intervals. <em>Illustration only. Does not predict any real maneuver.</em> No search or optimization algorithms are executed, and no tactical guidance is offered.
             </p>
             <p>
               <strong>What this does not establish:</strong> Sensor tasking, downlink availability, operational imagery collection, or confirmed military reconnaissance. An orbit pass does not indicate that an instrument was active or aimed at the site.

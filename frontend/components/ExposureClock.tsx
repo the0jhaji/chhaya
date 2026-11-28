@@ -1,6 +1,6 @@
 "use client";
 
-import type { ActivityReport, ChhayaWindow, UserActivity } from "@/lib/types";
+import type { ActivityReport, ChhayaWindow, UserActivity, WhatIfResult } from "@/lib/types";
 import { useCallback, useMemo, useState } from "react";
 import { formatTimeShort, type TimezoneMode } from "@/lib/chhaya-demo";
 import { computeActivityOverlaps, detectRecurringSlots } from "@/lib/exposure-overlap";
@@ -16,6 +16,8 @@ type Props = {
   activities: UserActivity[];
   onOpenActivityDrawer: () => void;
   onOpenWhyPanel: () => void;
+  whatIfResult?: WhatIfResult | null;
+  onResetWhatIf?: () => void;
 };
 
 const riskColor: Record<string, string> = {
@@ -68,6 +70,8 @@ export default function ExposureClock({
   activities,
   onOpenActivityDrawer,
   onOpenWhyPanel,
+  whatIfResult,
+  onResetWhatIf,
 }: Props) {
   const [hoveredWindow, setHoveredWindow] = useState<{
     win: ChhayaWindow;
@@ -122,8 +126,31 @@ export default function ExposureClock({
   const nowCart = polarToCartesian(cx, cy, outerR + 10, nowAngle);
 
   // Group windows by day index in horizon
+  const displayWindows = useMemo(() => {
+    if (!whatIfResult) return windows.map((w) => ({ ...w, isBaselineOutline: false }));
+    const targetSat = whatIfResult.scenario.satellite;
+    const items: (ChhayaWindow & { isBaselineOutline?: boolean })[] = [];
+
+    // Baseline windows of target satellite as outlines
+    const baseTargetWins = whatIfResult.baseline.windows.filter((w) => w.satellite === targetSat);
+    for (const bw of baseTargetWins) {
+      items.push({ ...bw, isBaselineOutline: true });
+    }
+    // Scenario windows of target satellite as filled
+    const scenTargetWins = whatIfResult.scenario.target_windows || [];
+    for (const sw of scenTargetWins) {
+      items.push({ ...sw, isBaselineOutline: false });
+    }
+    // Unaffected satellites
+    const otherWins = windows.filter((w) => w.satellite !== targetSat);
+    for (const ow of otherWins) {
+      items.push({ ...ow, isBaselineOutline: false });
+    }
+    return items;
+  }, [windows, whatIfResult]);
+
   const windowArcs = useMemo(() => {
-    return windows.map((w) => {
+    return displayWindows.map((w) => {
       const sDate = new Date(w.start_utc);
       const eDate = new Date(w.end_utc);
       const sMs = sDate.getTime();
@@ -162,10 +189,11 @@ export default function ExposureClock({
         uncEnd,
         isRecurring,
         isSelected,
+        isBaselineOutline: Boolean(w.isBaselineOutline),
         midAngle: (sAngle + eAngle) / 2,
       };
     });
-  }, [windows, numDays, baseTimeMs, innerR, ringWidth, recurringSlots, selectedWindow, getLocalHourMin]);
+  }, [displayWindows, numDays, baseTimeMs, innerR, ringWidth, recurringSlots, selectedWindow, getLocalHourMin]);
 
   // Activity wedges on outer perimeter ring
   const activityWedges = useMemo(() => {
@@ -200,6 +228,22 @@ export default function ExposureClock({
     <div className="exposure-clock-horizontal-layout">
       {/* Column 1: Centered 440px+ Radial Dial */}
       <div className="clock-dial-column">
+        {whatIfResult && (
+          <div className="whatif-clock-banner">
+            <span className="hypothetical-badge">Hypothetical</span>
+            <span>
+              Score: <strong>{whatIfResult.baseline.exposure_score.toFixed(3)} → {whatIfResult.scenario.exposure_score.toFixed(3)} ({whatIfResult.diff.score_delta > 0 ? `+${whatIfResult.diff.score_delta.toFixed(3)}` : whatIfResult.diff.score_delta.toFixed(3)})</strong>
+            </span>
+            <span>
+              Quiet: <strong>{whatIfResult.baseline.quiet_hours}h → {whatIfResult.scenario.quiet_hours}h ({whatIfResult.diff.quiet_hours_delta > 0 ? `+${whatIfResult.diff.quiet_hours_delta}` : whatIfResult.diff.quiet_hours_delta}h)</strong>
+            </span>
+            {onResetWhatIf && (
+              <button type="button" className="whatif-reset-pill" onClick={onResetWhatIf}>
+                ↺ Reset
+              </button>
+            )}
+          </div>
+        )}
         <div className="dial-wrapper-centered">
           <svg
             viewBox={`0 0 ${size} ${size}`}
@@ -259,14 +303,16 @@ export default function ExposureClock({
             {/* Window arcs */}
             {windowArcs.map((arc, i) => {
               const color = riskColor[arc.win.risk] || "#70b58b";
+              const isOutline = arc.isBaselineOutline;
               return (
                 <g key={`win-arc-${i}`}>
                   <path
                     d={describeArc(cx, cy, arc.rIn, arc.rOut, arc.sAngle, arc.eAngle)}
-                    fill={color}
-                    stroke={arc.isSelected ? "#00e5ff" : "#070c12"}
-                    strokeWidth={arc.isSelected ? 2.5 : 1.0}
-                    className="clock-arc-path"
+                    fill={isOutline ? "none" : color}
+                    stroke={isOutline ? color : (arc.isSelected ? "#00e5ff" : "#070c12")}
+                    strokeWidth={isOutline ? 2.5 : (arc.isSelected ? 2.5 : 1.0)}
+                    strokeDasharray={isOutline ? "4,3" : undefined}
+                    className={`clock-arc-path ${isOutline ? "arc-outline" : ""}`}
                     onClick={() => {
                       onSelectWindow(arc.win);
                       onOpenWhyPanel();

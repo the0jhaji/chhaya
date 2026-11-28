@@ -20,6 +20,12 @@ type Props = {
   routeActiveTimeMs?: number | null;
   onAddWaypoint?: (lat: number, lon: number) => void;
   upcomingSatellites?: string[];
+  whatIfScenario?: {
+    satellite: string;
+    delta_a_km: number;
+    reach_km: number;
+    track?: [string, number, number, number][];
+  } | null;
 };
 
 type CesiumNamespace = typeof import("cesium");
@@ -80,6 +86,7 @@ export default function ExposureGlobe({
   routeActiveTimeMs,
   onAddWaypoint,
   upcomingSatellites,
+  whatIfScenario,
 }: Props) {
   const containerRef = useRef<HTMLDivElement>(null);
   const viewerRef = useRef<import("cesium").Viewer | null>(null);
@@ -275,19 +282,22 @@ export default function ExposureGlobe({
         stop: Cesium.JulianDate.fromDate(new Date(validTrack[validTrack.length - 1][0])),
       });
       const color = Cesium.Color.fromCssColorString(sensorColor[sat.sensor] ?? "#8b9aaa");
+      const isWhatIfTarget = Boolean(whatIfScenario && whatIfScenario.satellite === sat.satellite);
       const isProminent =
         sat.satellite === selectedSatellite ||
         (upcomingSatellites && upcomingSatellites.includes(sat.satellite));
-      const alpha = isProminent ? 0.75 : 0.12;
-      const polyWidth = isProminent ? 1.6 : 0.6;
-      const ptSize = isProminent ? 8 : 4;
+      
+      // If What-If is active on this satellite: draw baseline orbit faintly
+      const alpha = isWhatIfTarget ? 0.22 : (isProminent ? 0.75 : 0.12);
+      const polyWidth = isWhatIfTarget ? 1.0 : (isProminent ? 1.6 : 0.6);
+      const ptSize = isWhatIfTarget ? 5 : (isProminent ? 8 : 4);
 
       viewer.entities.add({
         id: `sat:${sat.satellite}`,
-        name: sat.satellite,
+        name: isWhatIfTarget ? `${sat.satellite} (Baseline)` : sat.satellite,
         availability: new Cesium.TimeIntervalCollection([available]),
         position: property,
-        point: { pixelSize: ptSize, color: color.withAlpha(isProminent ? 1.0 : 0.3), outlineColor: Cesium.Color.BLACK, outlineWidth: 1 },
+        point: { pixelSize: ptSize, color: color.withAlpha(isWhatIfTarget ? 0.4 : (isProminent ? 1.0 : 0.3)), outlineColor: Cesium.Color.BLACK, outlineWidth: 1 },
         label: {
           text: sat.satellite,
           show: false,
@@ -305,6 +315,49 @@ export default function ExposureGlobe({
           material: color.withAlpha(alpha),
         },
       });
+
+      // Draw scenario orbit solid in the same colour family
+      if (isWhatIfTarget && whatIfScenario?.track && whatIfScenario.track.length >= 2) {
+        const scenProperty = new Cesium.SampledPositionProperty();
+        const scenTrackPositions: import("cesium").Cartesian3[] = [];
+        for (const [iso, sLat, sLon, sAlt] of whatIfScenario.track) {
+          const d = new Date(iso);
+          if (!Number.isFinite(d.getTime())) continue;
+          const t = Cesium.JulianDate.fromDate(d);
+          const pt = Cesium.Cartesian3.fromDegrees(sLon, sLat, sAlt);
+          scenProperty.addSample(t, pt);
+          scenTrackPositions.push(pt);
+        }
+        if (scenTrackPositions.length >= 2) {
+          const scenAvailable = new Cesium.TimeInterval({
+            start: Cesium.JulianDate.fromDate(new Date(whatIfScenario.track[0][0])),
+            stop: Cesium.JulianDate.fromDate(new Date(whatIfScenario.track[whatIfScenario.track.length - 1][0])),
+          });
+          viewer.entities.add({
+            id: `sat:scenario:${sat.satellite}`,
+            name: `${sat.satellite} (Hypothetical Scenario)`,
+            availability: new Cesium.TimeIntervalCollection([scenAvailable]),
+            position: scenProperty,
+            point: { pixelSize: 9, color: color.withAlpha(1.0), outlineColor: Cesium.Color.WHITE, outlineWidth: 1.5 },
+            label: {
+              text: `${sat.satellite} [What-If]`,
+              show: true,
+              font: "bold 12px Segoe UI, sans-serif",
+              fillColor: color,
+              outlineColor: Cesium.Color.BLACK,
+              outlineWidth: 3,
+              style: Cesium.LabelStyle.FILL_AND_OUTLINE,
+              pixelOffset: new Cesium.Cartesian2(0, -20),
+              distanceDisplayCondition: new Cesium.DistanceDisplayCondition(0, 30_000_000),
+            },
+            polyline: {
+              positions: scenTrackPositions,
+              width: 2.8,
+              material: color.withAlpha(0.95), // Solid scenario orbit in same colour family
+            },
+          });
+        }
+      }
     }
 
     // 3. Route Rendering (when routeMode is true or routeWaypoints / routePoints provided)
@@ -435,7 +488,7 @@ export default function ExposureGlobe({
     }
 
     viewer.scene.requestRender();
-  }, [site, positions, status, routeMode, routeWaypoints, routePoints, selectedSatellite, upcomingSatellites]);
+  }, [site, positions, status, routeMode, routeWaypoints, routePoints, selectedSatellite, upcomingSatellites, whatIfScenario]);
 
   // Update site risk marker color (when in site mode)
   useEffect(() => {

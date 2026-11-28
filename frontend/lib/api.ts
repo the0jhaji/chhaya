@@ -16,6 +16,7 @@ import type {
   Scenario,
   ScenarioSummary,
   SimulationResult,
+  WhatIfResult,
 } from "@/lib/types";
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8000";
@@ -189,4 +190,25 @@ export function getManeuvers(signal?: AbortSignal) {
 export function replaySindoor(asOf = "2025-05-06T00:00:00Z", signal?: AbortSignal) {
   const query = new URLSearchParams({ as_of: asOf });
   return request<SindoorReplayResponse>(`/chhaya/replay/sindoor?${query.toString()}`, { signal });
+}
+
+
+export async function simulateWhatIf(
+  payload: {
+    lat: number;
+    lon: number;
+    hours: number;
+    emitting: boolean;
+    satellite: string;
+    delta_a_km: number;
+    reach_km?: number | null;
+    maneuver_at_hours?: number;
+  },
+  signal?: AbortSignal
+): Promise<WhatIfResult> {
+  return request<WhatIfResult>("/chhaya/whatif", {
+    method: "POST",
+    body: JSON.stringify(payload),
+    signal,
+  });
 }
