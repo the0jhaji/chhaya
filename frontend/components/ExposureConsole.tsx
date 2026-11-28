@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
+import Image from "next/image";
 import { analyzeDemoSite, askChhaya, checkChhayaBrief, generateChhayaBrief, getChhayaPositions, getReportedPattern } from "@/lib/api";
 import type { ChhayaAskResponse, ChhayaBriefCheck, ChhayaBriefResponse, ChhayaExposure, ChhayaPositions, ChhayaWindow, ReportedPattern } from "@/lib/types";
 import {
@@ -728,11 +729,14 @@ export default function ExposureConsole() {
     <main className="exposure-app">
       <header ref={headerRef} className="exposure-topbar">
         <div className="brand-lockup" title="CHHAYA · Public orbit advisory demo">
-          <div className="brand-mark">C</div>
-          <div>
-            <h1>CHHAYA</h1>
-            <span>ORBITAL EXPOSURE ADVISORY · INDIA</span>
-          </div>
+          <Image
+            src="/logo.png"
+            alt="CHHAYA"
+            width={150}
+            height={50}
+            priority
+            className="brand-logo-img"
+          />
         </div>
 
         <div className="top-site" title={`${site.name} · ${site.note}`}>
