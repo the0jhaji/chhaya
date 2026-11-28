@@ -123,6 +123,9 @@ function Timeline({
           const uncertainty = Math.max(0.12, (window.uncertainty_s / range) * 100);
           const isActive = nowMs >= Date.parse(window.start_utc) && nowMs <= Date.parse(window.end_utc);
           const isSelected = selectedSatellite === window.satellite;
+          // Ensure optical passes are not too thin; minimum 1.4% width for optical, 0.9% for others
+          const minWidthPct = window.sensor === "OPTICAL" ? 1.4 : 0.9;
+          const barWidth = Math.max(minWidthPct, right - left);
 
           return (
             <button
@@ -132,7 +135,7 @@ function Timeline({
               aria-label={`Select ${window.satellite} ${window.risk} window at ${formatTimeLabel(window.start_utc, timezone)}`}
               style={{
                 left: `${left}%`,
-                width: `${Math.max(0.45, right - left)}%`,
+                width: `${barWidth}%`,
                 backgroundColor: riskColor[window.risk],
               }}
               onClick={() => {
@@ -739,12 +742,6 @@ export default function ExposureConsole() {
           />
         </div>
 
-        <div className="top-site" title={`${site.name} · ${site.note}`}>
-          <small>MONITORED SITE</small>
-          <strong>{site.name}</strong>
-          <span title={site.note}>{site.note}</span>
-        </div>
-
         {/* Header Status Badge replacing 'Active / passed' */}
         <div className={`header-status-badge ${headerStatus.type}`} role="status" title={headerStatus.text}>
           <i className="status-pulse-dot" />
@@ -1004,6 +1001,12 @@ export default function ExposureConsole() {
                   ▶ Show site controls
                 </button>
               )}
+              <div className="globe-monitored-site" title={`Monitored site: ${site.name} · ${site.note}`}>
+                <small>MONITORED SITE</small>
+                <strong>{site.name}</strong>
+                <span title={site.note}>{site.note}</span>
+              </div>
+              <div className="globe-heading-divider" />
               <div>
                 <small>REAL-TIME 3D ORBIT TRACKING</small>
                 <h2>Satellite visibility & orbit geometry</h2>
