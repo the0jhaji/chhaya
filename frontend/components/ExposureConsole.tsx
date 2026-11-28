@@ -45,6 +45,11 @@ function currentRisk(result: ChhayaExposure | null, ms: number): Risk {
   return active.reduce((best, item) => riskOrder[item.risk] > riskOrder[best] ? item.risk : best, "QUIET" as Risk);
 }
 
+function isEffectiveWindow(window: ChhayaWindow, emitting: boolean): boolean {
+  if (window.sensor === "RF" && !emitting) return false;
+  return window.risk === "HIGH" || window.risk === "MEDIUM" || (window.risk === "EMISSION" && emitting);
+}
+
 function confidenceLabel(confidence: string) {
   return confidence === "Computed" ? "Computed" : confidence === "Estimated" ? "Estimated" : "Unverified";
 }
@@ -232,6 +237,10 @@ function Timeline({
 }
 
 export default function ExposureConsole() {
+  const headerRef = useRef<HTMLElement>(null);
+  const [moreOpen, setMoreOpen] = useState(false);
+  const [drawerExpanded, setDrawerExpanded] = useState(false);
+  const [mounted, setMounted] = useState(false);
   const [site, setSite] = useState<DemoSite>(DEMO_SITES[0]);
   const [inputLat, setInputLat] = useState(DEMO_SITES[0].lat.toFixed(4));
   const [inputLon, setInputLon] = useState(DEMO_SITES[0].lon.toFixed(4));
@@ -256,9 +265,9 @@ export default function ExposureConsole() {
   const [llmBriefLoading, setLlmBriefLoading] = useState(false);
   const [llmBriefError, setLlmBriefError] = useState("");
 
-  const [nowMs, setNowMs] = useState(Date.now());
+  const [nowMs, setNowMs] = useState(0);
   const [lastUpdatedMs, setLastUpdatedMs] = useState<number | null>(null);
-  const [selectedMs, setSelectedMs] = useState(Date.now());
+  const [selectedMs, setSelectedMs] = useState(0);
   const [selectedSatellite, setSelectedSatellite] = useState("");
 
   const next3Sats = useMemo(() => {
@@ -294,15 +303,7 @@ export default function ExposureConsole() {
   const [selectedWindowForWhy, setSelectedWindowForWhy] = useState<ChhayaWindow | null>(null);
 
   // User activities stored strictly in sessionStorage
-  const [activities, setActivities] = useState<UserActivity[]>(() => {
-    if (typeof window === "undefined") return [];
-    try {
-      const raw = sessionStorage.getItem("chhaya_user_activities");
-      return raw ? JSON.parse(raw) : [];
-    } catch {
-      return [];
-    }
-  });
+  const [activities, setActivities] = useState<UserActivity[]>([]);
 
   const handleSaveActivities = useCallback((newActs: UserActivity[]) => {
     setActivities(newActs);
@@ -311,13 +312,59 @@ export default function ExposureConsole() {
     } catch {}
   }, []);
 
-  const handleSelectWindow = useCallback((win: ChhayaWindow) => {
-    setSelectedSatellite(win.satellite);
-    const peakTime = win.peak_utc ? Date.parse(win.peak_utc) : Date.parse(win.start_utc);
-    setSelectedMs(peakTime);
-    setSelectedWindowForWhy(win);
+  const closeAllDrawers = useCallback(() => {
+    setAnalyticsOpen(false);
+    setWhyPanelOpen(false);
+    setActivityDrawerOpen(false);
+    setAboutOpen(false);
+    setMoreOpen(false);
+  }, []);
+
+  const openAnalytics = useCallback(
+    (tab: "impact" | "reported" | "route" | "case-files" | "maneuvers" | "sindoor-replay" = "impact") => {
+      setWhyPanelOpen(false);
+      setActivityDrawerOpen(false);
+      setAboutOpen(false);
+      setMoreOpen(false);
+      setAnalyticsTab(tab);
+      setAnalyticsOpen(true);
+    },
+    []
+  );
+
+  const openWhyPanel = useCallback((win?: ChhayaWindow) => {
+    setAnalyticsOpen(false);
+    setActivityDrawerOpen(false);
+    setAboutOpen(false);
+    setMoreOpen(false);
+    if (win) {
+      setSelectedSatellite(win.satellite);
+      const peakTime = win.peak_utc ? Date.parse(win.peak_utc) : Date.parse(win.start_utc);
+      setSelectedMs(peakTime);
+      setSelectedWindowForWhy(win);
+    }
     setWhyPanelOpen(true);
   }, []);
+
+  const openActivityDrawer = useCallback(() => {
+    setAnalyticsOpen(false);
+    setWhyPanelOpen(false);
+    setAboutOpen(false);
+    setMoreOpen(false);
+    setActivityDrawerOpen(true);
+  }, []);
+
+  const openAboutModal = useCallback(() => {
+    setAnalyticsOpen(false);
+    setWhyPanelOpen(false);
+    setActivityDrawerOpen(false);
+    setMoreOpen(false);
+    setAboutOpen(true);
+  }, []);
+
+  const handleSelectWindow = useCallback((win: ChhayaWindow) => {
+    openWhyPanel(win);
+  }, [openWhyPanel]);
   const [isAddingWaypoints, setIsAddingWaypoints] = useState(false);
   const [, setRouteResult] = useState<RouteResponse | null>(null);
 
@@ -342,9 +389,42 @@ export default function ExposureConsole() {
 
   // Active clock tick every second
   useEffect(() => {
+    setMounted(true);
+    const initialNow = Date.now();
+    setNowMs(initialNow);
+    setSelectedMs(initialNow);
+    try {
+      const raw = sessionStorage.getItem("chhaya_user_activities");
+      if (raw) setActivities(JSON.parse(raw) as UserActivity[]);
+    } catch {
+      // Keep the empty activity list if browser storage is unavailable or malformed.
+    }
     const id = window.setInterval(() => setNowMs(Date.now()), 1000);
     return () => window.clearInterval(id);
   }, []);
+
+  useEffect(() => {
+    const header = headerRef.current;
+    if (!header) return;
+    const updateHeaderHeight = () => {
+      document.documentElement.style.setProperty("--header-h", `${Math.ceil(header.getBoundingClientRect().height)}px`);
+    };
+    const observer = new ResizeObserver(updateHeaderHeight);
+    updateHeaderHeight();
+    observer.observe(header);
+    return () => observer.disconnect();
+  }, []);
+
+  useEffect(() => {
+    if (!analyticsOpen && !moreOpen && !whyPanelOpen && !activityDrawerOpen && !aboutOpen) return;
+    const handleEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        closeAllDrawers();
+      }
+    };
+    window.addEventListener("keydown", handleEscape);
+    return () => window.removeEventListener("keydown", handleEscape);
+  }, [analyticsOpen, moreOpen, whyPanelOpen, activityDrawerOpen, aboutOpen, closeAllDrawers]);
 
   // Coordinated fetch with AbortController
   const load = useCallback(
@@ -553,10 +633,8 @@ export default function ExposureConsole() {
       return nowMs >= s && nowMs <= e;
     });
 
-    // Check if any active window has effective exposure (HIGH, MEDIUM, or EMISSION)
-    const effectiveActive = active.filter(
-      (w) => w.risk === "HIGH" || w.risk === "MEDIUM" || w.risk === "EMISSION"
-    );
+    // Emission-only windows count as effective only when the site is modelled as emitting.
+    const effectiveActive = active.filter((window) => isEffectiveWindow(window, emitting));
 
     if (effectiveActive.length > 0) {
       const optical = effectiveActive.find((w) => w.sensor === "OPTICAL");
@@ -578,27 +656,55 @@ export default function ExposureConsole() {
       };
     }
 
-    // Currently QUIET: find the end of this quiet interval (start of next effective exposure window)
+    const rfActiveWithoutEmissions = !emitting && active.some((w) => w.sensor === "RF");
+    if (rfActiveWithoutEmissions) {
+      return { text: "QUIET (RF pass underway, no emissions modelled)", type: "quiet", sat: null };
+    }
+
+    // Currently quiet: use the next effective-window start as the quiet interval end.
     const upcomingEffective = result.windows
-      .filter(
-        (w) =>
-          Date.parse(w.start_utc) > nowMs &&
-          (w.risk === "HIGH" || w.risk === "MEDIUM" || w.risk === "EMISSION")
-      )
+      .filter((window) => Date.parse(window.start_utc) > nowMs && isEffectiveWindow(window, emitting))
       .sort((a, b) => Date.parse(a.start_utc) - Date.parse(b.start_utc));
 
     if (upcomingEffective.length > 0) {
       const nextTime = formatTimeShort(upcomingEffective[0].start_utc, timezone);
-      return { text: `QUIET until ${nextTime}`, type: "quiet", sat: upcomingEffective[0].satellite };
+      return { text: `QUIET until ${nextTime}`, type: "quiet", sat: null };
     }
 
-    if (result.next_quiet_window && Date.parse(result.next_quiet_window.end_utc) > nowMs) {
-      const quietEnd = formatTimeShort(result.next_quiet_window.end_utc, timezone);
-      return { text: `QUIET until ${quietEnd}`, type: "quiet", sat: null };
+    return { text: "QUIET (No upcoming effective window)", type: "quiet", sat: null };
+  }, [result, nowMs, timezone, emitting]);
+
+  const quietCard = useMemo(() => {
+    if (!result) return { countdown: "—", caption: "Waiting for analysis" };
+    const effective = result.windows
+      .filter((window) => isEffectiveWindow(window, emitting))
+      .map((w) => ({ start: Date.parse(w.start_utc), end: Date.parse(w.end_utc) }))
+      .filter((w) => Number.isFinite(w.start) && Number.isFinite(w.end))
+      .sort((a, b) => a.start - b.start);
+    const active = effective.filter((w) => w.start <= nowMs && nowMs <= w.end);
+    if (active.length === 0) {
+      const next = effective.find((w) => w.start > nowMs);
+      return next
+        ? { countdown: `Now until ${formatTimeShort(next.start, timezone)}`, caption: "Currently quiet · modelled" }
+        : { countdown: "Now · no upcoming effective window", caption: "Currently quiet · modelled" };
     }
 
-    return { text: "QUIET (No upcoming pass)", type: "quiet", sat: null };
-  }, [result, nowMs, timezone]);
+    let quietStartsAt = Math.max(...active.map((w) => w.end));
+    let extended = true;
+    while (extended) {
+      extended = false;
+      for (const window of effective) {
+        if (window.start <= quietStartsAt && window.end > quietStartsAt) {
+          quietStartsAt = window.end;
+          extended = true;
+        }
+      }
+    }
+    return {
+      countdown: countdown(new Date(quietStartsAt).toISOString(), nowMs),
+      caption: `Next quiet start · ${formatTimeShort(quietStartsAt, timezone)}`,
+    };
+  }, [result, nowMs, timezone, emitting]);
 
   // Overall freshness calculation
   const freshnessStatus = useMemo(() => {
@@ -645,14 +751,8 @@ export default function ExposureConsole() {
     }
   };
 
-  const openAnalytics = () => {
-    setAnalyticsOpen(true);
-    setAnalyticsTab("impact");
-  };
-
   const showReported = async () => {
-    setAnalyticsOpen(true);
-    setAnalyticsTab("reported");
+    openAnalytics("reported");
     if (reported || reportedLoading) return;
     setReportedLoading(true);
     setReportedError("");
@@ -679,8 +779,8 @@ export default function ExposureConsole() {
 
   return (
     <main className="exposure-app">
-      <header className="exposure-topbar">
-        <div className="brand-lockup">
+      <header ref={headerRef} className="exposure-topbar">
+        <div className="brand-lockup" title="CHHAYA · Public orbit advisory demo">
           <div className="brand-mark">C</div>
           <div>
             <h1>CHHAYA</h1>
@@ -688,43 +788,39 @@ export default function ExposureConsole() {
           </div>
         </div>
 
-        <div className="top-site">
+        <div className="top-site" title={`${site.name} · ${site.note}`}>
           <small>MONITORED SITE</small>
           <strong>{site.name}</strong>
-          <span>{site.note}</span>
+          <span title={site.note}>{site.note}</span>
         </div>
 
         {/* Header Status Badge replacing 'Active / passed' */}
-        <div className={`header-status-badge ${headerStatus.type}`} role="status">
+        <div className={`header-status-badge ${headerStatus.type}`} role="status" title={headerStatus.text}>
           <i className="status-pulse-dot" />
           <div className="status-badge-body">
             <small>CURRENT STATUS</small>
-            <strong>{headerStatus.text}</strong>
-            {headerStatus.sat && <span className="status-sub-sat">{headerStatus.sat}</span>}
+            <strong>{mounted ? headerStatus.text : "Checking status…"}</strong>
+            {headerStatus.sat && <span className="status-sub-sat" title={headerStatus.sat}>{headerStatus.sat}</span>}
           </div>
         </div>
 
-        <div className="top-countdown">
+        <div className="top-countdown quiet-countdown" title={`Next quiet window: ${quietCard.caption}`}>
           <small>NEXT QUIET WINDOW</small>
-          <strong>{countdown(result?.next_quiet_window?.start_utc, nowMs)}</strong>
-          <span>
-            {result?.next_quiet_window ? formatTimeShort(result.next_quiet_window.start_utc, timezone) : "No quiet window in period"}
-          </span>
+          <strong title={quietCard.countdown}>{mounted ? quietCard.countdown : "—"}</strong>
+          <span title={quietCard.caption}>{quietCard.caption}</span>
         </div>
 
-        <div className="top-countdown">
+        <div className="top-countdown high-countdown" title={`Next high exposure: ${nextHigh ? formatTimeShort(nextHigh, timezone) : "No high window in period"}`}>
           <small>NEXT HIGH EXPOSURE</small>
           <strong>
-            {countdown(nextHigh, nowMs) === "Active / passed"
-              ? "Pass underway"
-              : countdown(nextHigh, nowMs)}
+            {mounted ? (countdown(nextHigh, nowMs) === "Pass underway" ? "Active / passed" : countdown(nextHigh, nowMs)) : "—"}
           </strong>
           <span>{nextHigh ? formatTimeShort(nextHigh, timezone) : "No high window in period"}</span>
         </div>
 
-        <div className="score-block">
+        <div className="score-block" title={`Exposure score ${result?.exposure_score ?? "unavailable"} out of 100`}>
           <small>EXPOSURE SCORE</small>
-          <strong>{result ? `${result.exposure_score}` : "—"}<em>/100</em></strong>
+          <strong>{result ? `${result.exposure_score}/100` : "—"}</strong>
           <span>Calculated · advisory</span>
         </div>
 
@@ -743,32 +839,22 @@ export default function ExposureConsole() {
             {freshnessStatus.label}
           </span>
 
-          <button onClick={() => setOffline(true)}>Offline synthetic</button>
-          <button onClick={openAnalytics}>Analytics</button>
-          <button onClick={() => void showReported()}>Reported pattern</button>
-          <button aria-label="About and limitations" onClick={() => setAboutOpen(true)}>About</button>
+          <button className="action-offline" onClick={() => setOffline(true)}>Offline synthetic</button>
+          <button className="action-analytics" onClick={() => openAnalytics("impact")}>Analytics</button>
+          <button className="action-reported" onClick={() => void showReported()}>Reported pattern</button>
+          <button className="action-about" aria-label="About and limitations" onClick={openAboutModal}>About</button>
+          <div className="more-menu-wrap">
+            <button className="more-trigger" aria-expanded={moreOpen} onClick={() => setMoreOpen((open) => !open)}>More <span aria-hidden="true">⌄</span></button>
+            {moreOpen && <div className="more-menu" role="menu">
+              <button role="menuitem" onClick={() => { setMoreOpen(false); setOffline(true); }}>Offline synthetic</button>
+              <button role="menuitem" onClick={() => { setMoreOpen(false); void showReported(); }}>Reported pattern</button>
+              <button role="menuitem" onClick={() => { setMoreOpen(false); openAboutModal(); }}>About</button>
+            </div>}
+          </div>
         </div>
       </header>
 
-      {/* Historical Replay Warning Banner */}
-      {(result?.historical || asOf) && (
-        <div className="historical-replay-banner">
-          <div className="historical-banner-content">
-            <span className="historical-badge">⚠️ HISTORICAL REPLAY</span>
-            <strong>
-              Recomputed from archived orbit data (Epoch: {asOf ?? result?.as_of ?? "Historical"})
-            </strong>
-            <span className="historical-desc">
-              Shows what an exposure forecast would have indicated at that epoch, not what was observed.
-            </span>
-          </div>
-          <button className="historical-exit-btn" onClick={() => handleSetAsOf(null)}>
-            Return to Live (Now)
-          </button>
-        </div>
-      )}
-
-      {/* Live Auto-Refresh & Advisory Banner */}
+      {/* Keep this primary status banner directly below the sticky header. */}
       <div className="demo-banner">
         <span>PUBLIC ORBIT ENGINE</span>
         <span>
@@ -781,6 +867,18 @@ export default function ExposureConsole() {
           </button>
         </div>
       </div>
+
+      {/* Historical replay state follows the primary engine banner in document flow. */}
+      {(result?.historical || asOf) && (
+        <div className="historical-replay-banner">
+          <div className="historical-banner-content">
+            <span className="historical-badge">⚠️ HISTORICAL REPLAY</span>
+            <strong>Recomputed from archived orbit data (Epoch: {asOf ?? result?.as_of ?? "Historical"})</strong>
+            <span className="historical-desc">Shows what an exposure forecast would have indicated at that epoch, not what was observed.</span>
+          </div>
+          <button className="historical-exit-btn" onClick={() => handleSetAsOf(null)}>Return to Live (Now)</button>
+        </div>
+      )}
 
 <section className={`exposure-workspace ${railCollapsed ? "rail-collapsed" : ""}`}>
         {/* Left Side: Site Picker & Coordinates */}
@@ -1255,7 +1353,7 @@ export default function ExposureConsole() {
               <div className="dock-quick-actions">
                 <button
                   className="small-btn add-act-trigger"
-                  onClick={() => setActivityDrawerOpen(true)}
+                  onClick={openActivityDrawer}
                 >
                   + Manage activities ({activities.length}/8)
                 </button>
@@ -1293,8 +1391,8 @@ export default function ExposureConsole() {
             selectedWindow={selectedWindowForWhy}
             onSelectWindow={handleSelectWindow}
             activities={activities}
-            onOpenActivityDrawer={() => setActivityDrawerOpen(true)}
-            onOpenWhyPanel={() => setWhyPanelOpen(true)}
+            onOpenActivityDrawer={openActivityDrawer}
+            onOpenWhyPanel={() => openWhyPanel()}
           />
         )}
       </section>
@@ -1324,13 +1422,16 @@ export default function ExposureConsole() {
             if (event.target === event.currentTarget) setAnalyticsOpen(false);
           }}
         >
-          <aside className="analytics-drawer" aria-label="Analysis details">
+          <aside className={`analytics-drawer ${drawerExpanded ? "drawer-expanded" : ""}`} aria-label="Analysis details">
             <div className="drawer-heading">
               <div>
                 <small>SITE EXPOSURE METRICS</small>
                 <h2>Analytics drawer</h2>
               </div>
-              <button onClick={() => setAnalyticsOpen(false)} aria-label="Close analytics">×</button>
+              <div className="drawer-heading-actions">
+                {analyticsTab === "route" && <button className="drawer-expand-button" aria-expanded={drawerExpanded} onClick={() => setDrawerExpanded((expanded) => !expanded)}>{drawerExpanded ? "Collapse" : "Expand"}</button>}
+                <button onClick={() => setAnalyticsOpen(false)} aria-label="Close analytics">×</button>
+              </div>
             </div>
 
             <div className="drawer-tabs" role="tablist">
@@ -1381,6 +1482,7 @@ export default function ExposureConsole() {
               </button>
             </div>
 
+            <div className="drawer-content">
             {analyticsTab === "impact" ? (
               <>
                 <div className="drawer-metrics">
@@ -1503,6 +1605,7 @@ export default function ExposureConsole() {
                 onRouteResultChange={setRouteResult}
               />
             )}
+            </div>
           </aside>
         </div>
       )}

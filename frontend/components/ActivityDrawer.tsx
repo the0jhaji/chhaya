@@ -155,177 +155,179 @@ export default function ActivityDrawer({
           <button onClick={onClose} aria-label="Close activities drawer">×</button>
         </div>
 
-        {/* Privacy Banner */}
-        <div className="activity-privacy-banner">
-          <span className="privacy-badge">STRICT LOCAL PRIVACY</span>
-          <p>
-            Use example names only. Activities stay in your browser (sessionStorage) and are <strong>never</strong> uploaded, transmitted, or logged on the server.
-          </p>
-        </div>
-
-        {/* Activity Form */}
-        <form onSubmit={handleSubmit} className="activity-form">
-          <h4>{editingId ? "Edit activity" : `Add activity (${activities.length}/8)`}</h4>
-
-          {validationError && (
-            <p className="inline-error" role="alert">{validationError}</p>
-          )}
-
-          <div className="form-group">
-            <label htmlFor="act-name">Activity name (max 40 chars)</label>
-            <input
-              id="act-name"
-              type="text"
-              maxLength={40}
-              placeholder="e.g. Field inspection, Routine logistics"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              disabled={!editingId && activities.length >= 8}
-            />
+        <div className="drawer-content activity-drawer-content">
+          {/* Privacy Banner */}
+          <div className="activity-privacy-banner">
+            <span className="privacy-badge">STRICT LOCAL PRIVACY</span>
+            <p>
+              Use example names only. Activities stay in your browser (sessionStorage) and are <strong>never</strong> uploaded, transmitted, or logged on the server.
+            </p>
           </div>
 
-          <div className="form-row">
+          {/* Activity Form */}
+          <form onSubmit={handleSubmit} className="activity-form">
+            <h4>{editingId ? "Edit activity" : `Add activity (${activities.length}/8)`}</h4>
+
+            {validationError && (
+              <p className="inline-error" role="alert">{validationError}</p>
+            )}
+
             <div className="form-group">
-              <label htmlFor="act-start">Start time</label>
+              <label htmlFor="act-name">Activity name (max 40 chars)</label>
               <input
-                id="act-start"
-                type="time"
-                value={startTime}
-                onChange={(e) => setStartTime(e.target.value)}
+                id="act-name"
+                type="text"
+                maxLength={40}
+                placeholder="e.g. Field inspection, Routine logistics"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                disabled={!editingId && activities.length >= 8}
               />
             </div>
+
+            <div className="form-row">
+              <div className="form-group">
+                <label htmlFor="act-start">Start time</label>
+                <input
+                  id="act-start"
+                  type="time"
+                  value={startTime}
+                  onChange={(e) => setStartTime(e.target.value)}
+                />
+              </div>
+              <div className="form-group">
+                <label htmlFor="act-end">End time (can cross midnight)</label>
+                <input
+                  id="act-end"
+                  type="time"
+                  value={endTime}
+                  onChange={(e) => setEndTime(e.target.value)}
+                />
+              </div>
+            </div>
+
             <div className="form-group">
-              <label htmlFor="act-end">End time (can cross midnight)</label>
-              <input
-                id="act-end"
-                type="time"
-                value={endTime}
-                onChange={(e) => setEndTime(e.target.value)}
-              />
-            </div>
-          </div>
+              <label>Days of Horizon</label>
+              <div className="days-options">
+                <label className="radio-label">
+                  <input
+                    type="radio"
+                    name="daysOption"
+                    checked={allDays}
+                    onChange={() => setAllDays(true)}
+                  />
+                  <span>Every day (Day 1 to {horizonDays})</span>
+                </label>
+                <label className="radio-label">
+                  <input
+                    type="radio"
+                    name="daysOption"
+                    checked={!allDays}
+                    onChange={() => setAllDays(false)}
+                  />
+                  <span>Specific days</span>
+                </label>
+              </div>
 
-          <div className="form-group">
-            <label>Days of Horizon</label>
-            <div className="days-options">
-              <label className="radio-label">
-                <input
-                  type="radio"
-                  name="daysOption"
-                  checked={allDays}
-                  onChange={() => setAllDays(true)}
-                />
-                <span>Every day (Day 1 to {horizonDays})</span>
-              </label>
-              <label className="radio-label">
-                <input
-                  type="radio"
-                  name="daysOption"
-                  checked={!allDays}
-                  onChange={() => setAllDays(false)}
-                />
-                <span>Specific days</span>
-              </label>
+              {!allDays && (
+                <div className="day-checkboxes">
+                  {Array.from({ length: horizonDays }).map((_, dIdx) => (
+                    <button
+                      type="button"
+                      key={`day-btn-${dIdx}`}
+                      className={`day-toggle-btn ${selectedDays.includes(dIdx) ? "day-toggle-active" : ""}`}
+                      onClick={() => toggleDay(dIdx)}
+                    >
+                      Day {dIdx + 1}
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
 
-            {!allDays && (
-              <div className="day-checkboxes">
-                {Array.from({ length: horizonDays }).map((_, dIdx) => (
-                  <button
-                    type="button"
-                    key={`day-btn-${dIdx}`}
-                    className={`day-toggle-btn ${selectedDays.includes(dIdx) ? "day-toggle-active" : ""}`}
-                    onClick={() => toggleDay(dIdx)}
-                  >
-                    Day {dIdx + 1}
-                  </button>
+            <div className="form-row">
+              <div className="form-group">
+                <label htmlFor="act-sensitivity">Sensitivity class</label>
+                <select
+                  id="act-sensitivity"
+                  value={sensitivity}
+                  onChange={(e) => setSensitivity(e.target.value as "Normal" | "Sensitive")}
+                >
+                  <option value="Normal">Normal</option>
+                  <option value="Sensitive">Sensitive (high awareness priority)</option>
+                </select>
+              </div>
+
+              <div className="form-group checkbox-group">
+                <label className="toggle-label" htmlFor="act-rf">
+                  <input
+                    id="act-rf"
+                    type="checkbox"
+                    checked={usesRf}
+                    onChange={(e) => setUsesRf(e.target.checked)}
+                  />
+                  <span>Uses radio / radar emissions</span>
+                </label>
+              </div>
+            </div>
+
+            <div className="form-actions">
+              <button
+                type="submit"
+                className="primary-button"
+                disabled={!editingId && activities.length >= 8}
+              >
+                {editingId ? "Update activity" : "Add activity"}
+              </button>
+              {editingId && (
+                <button type="button" className="small-btn" onClick={resetForm}>
+                  Cancel edit
+                </button>
+              )}
+            </div>
+          </form>
+
+          {/* Existing Activities List */}
+          <div className="existing-activities-section">
+            <div className="existing-head">
+              <h4>Saved activities ({activities.length})</h4>
+              {activities.length > 0 && (
+                <button className="small-btn clear-all-btn" onClick={handleClearAll}>
+                  Clear all
+                </button>
+              )}
+            </div>
+
+            {activities.length === 0 ? (
+              <p className="inline-state">No activities saved in this session.</p>
+            ) : (
+              <div className="drawer-activities-list">
+                {activities.map((act) => (
+                  <article key={act.id} className="drawer-activity-item">
+                    <div className="act-info">
+                      <strong>{act.name}</strong>
+                      <span>
+                        {act.startTime} - {act.endTime} ·{" "}
+                        {act.days?.length === horizonDays
+                          ? "Every day"
+                          : `Days ${act.days?.map((d) => d + 1).join(", ")}`}
+                      </span>
+                      <div className="act-badges">
+                        <span className={`tag-chip ${act.sensitivity === "Sensitive" ? "tag-sensitive" : "tag-normal"}`}>
+                          {act.sensitivity}
+                        </span>
+                        {act.usesRf && <span className="tag-chip tag-rf">RF</span>}
+                      </div>
+                    </div>
+                    <div className="act-actions">
+                      <button className="small-btn" onClick={() => handleStartEdit(act)}>Edit</button>
+                      <button className="small-btn delete-btn" onClick={() => handleDelete(act.id)}>×</button>
+                    </div>
+                  </article>
                 ))}
               </div>
             )}
           </div>
-
-          <div className="form-row">
-            <div className="form-group">
-              <label htmlFor="act-sensitivity">Sensitivity class</label>
-              <select
-                id="act-sensitivity"
-                value={sensitivity}
-                onChange={(e) => setSensitivity(e.target.value as "Normal" | "Sensitive")}
-              >
-                <option value="Normal">Normal</option>
-                <option value="Sensitive">Sensitive (high awareness priority)</option>
-              </select>
-            </div>
-
-            <div className="form-group checkbox-group">
-              <label className="toggle-label" htmlFor="act-rf">
-                <input
-                  id="act-rf"
-                  type="checkbox"
-                  checked={usesRf}
-                  onChange={(e) => setUsesRf(e.target.checked)}
-                />
-                <span>Uses radio / radar emissions</span>
-              </label>
-            </div>
-          </div>
-
-          <div className="form-actions">
-            <button
-              type="submit"
-              className="primary-button"
-              disabled={!editingId && activities.length >= 8}
-            >
-              {editingId ? "Update activity" : "Add activity"}
-            </button>
-            {editingId && (
-              <button type="button" className="small-btn" onClick={resetForm}>
-                Cancel edit
-              </button>
-            )}
-          </div>
-        </form>
-
-        {/* Existing Activities List */}
-        <div className="existing-activities-section">
-          <div className="existing-head">
-            <h4>Saved activities ({activities.length})</h4>
-            {activities.length > 0 && (
-              <button className="small-btn clear-all-btn" onClick={handleClearAll}>
-                Clear all
-              </button>
-            )}
-          </div>
-
-          {activities.length === 0 ? (
-            <p className="inline-state">No activities saved in this session.</p>
-          ) : (
-            <div className="drawer-activities-list">
-              {activities.map((act) => (
-                <article key={act.id} className="drawer-activity-item">
-                  <div className="act-info">
-                    <strong>{act.name}</strong>
-                    <span>
-                      {act.startTime} - {act.endTime} ·{" "}
-                      {act.days?.length === horizonDays
-                        ? "Every day"
-                        : `Days ${act.days?.map((d) => d + 1).join(", ")}`}
-                    </span>
-                    <div className="act-badges">
-                      <span className={`tag-chip ${act.sensitivity === "Sensitive" ? "tag-sensitive" : "tag-normal"}`}>
-                        {act.sensitivity}
-                      </span>
-                      {act.usesRf && <span className="tag-chip tag-rf">RF</span>}
-                    </div>
-                  </div>
-                  <div className="act-actions">
-                    <button className="small-btn" onClick={() => handleStartEdit(act)}>Edit</button>
-                    <button className="small-btn delete-btn" onClick={() => handleDelete(act.id)}>×</button>
-                  </div>
-                </article>
-              ))}
-            </div>
-          )}
         </div>
       </aside>
     </div>

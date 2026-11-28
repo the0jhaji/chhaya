@@ -104,6 +104,7 @@ export default function ExposureGlobe({
     let cancelled = false;
     let handler: import("cesium").ScreenSpaceEventHandler | null = null;
     let tickListener: (() => void) | null = null;
+    let resizeObserver: ResizeObserver | null = null;
 
     async function mount() {
       try {
@@ -181,6 +182,15 @@ export default function ExposureGlobe({
         }, Cesium.ScreenSpaceEventType.LEFT_CLICK);
 
         handler = pick;
+        if (typeof ResizeObserver !== "undefined") {
+          resizeObserver = new ResizeObserver(() => {
+            if (viewerRef.current && !viewerRef.current.isDestroyed()) {
+              viewerRef.current.resize();
+              viewerRef.current.scene.requestRender();
+            }
+          });
+          resizeObserver.observe(globeContainer);
+        }
         viewerRef.current = viewer;
         cesiumRef.current = Cesium;
         setStatus("ready");
@@ -196,6 +206,7 @@ export default function ExposureGlobe({
 
     return () => {
       cancelled = true;
+      resizeObserver?.disconnect();
       if (viewerRef.current && tickListener) {
         viewerRef.current.clock.onTick.removeEventListener(tickListener);
       }
