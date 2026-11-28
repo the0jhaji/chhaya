@@ -98,46 +98,6 @@ function Timeline({
   const position = (ms: number) => Math.min(100, Math.max(0, ((ms - start) / range) * 100));
   const quiet = result?.next_quiet_window;
 
-  // Date ticks every 6 hours
-  const ticks = useMemo(() => {
-    const list: { ms: number; pct: number; label: string; isDayStart: boolean }[] = [];
-    const sixHoursMs = 6 * 3600 * 1000;
-    const firstTickMs = Math.ceil(start / sixHoursMs) * sixHoursMs;
-    const monthNames = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-
-    for (let t = firstTickMs; t <= end; t += sixHoursMs) {
-      const pct = ((t - start) / range) * 100;
-      if (pct >= 0 && pct <= 100) {
-        let label = "";
-        let isDayStart = false;
-        if (timezone === "UTC") {
-          const d = new Date(t);
-          const hh = String(d.getUTCHours()).padStart(2, "0");
-          const mm = String(d.getUTCMinutes()).padStart(2, "0");
-          label = `${hh}:${mm}`;
-          if (hh === "00") {
-            isDayStart = true;
-            label = `${d.getUTCDate()} ${monthNames[d.getUTCMonth()]}`;
-          }
-        } else {
-          // IST (UTC+5:30)
-          const istMs = t + (5 * 60 + 30) * 60 * 1000;
-          const istDate = new Date(istMs);
-          const hh = String(istDate.getUTCHours()).padStart(2, "0");
-          const mm = String(istDate.getUTCMinutes()).padStart(2, "0");
-          label = `${hh}:${mm}`;
-          const prevIstDate = new Date(istMs - sixHoursMs);
-          if (istDate.getUTCDate() !== prevIstDate.getUTCDate()) {
-            isDayStart = true;
-            label = `${istDate.getUTCDate()} ${monthNames[istDate.getUTCMonth()]}`;
-          }
-        }
-        list.push({ ms: t, pct, label, isDayStart });
-      }
-    }
-    return list;
-  }, [start, end, range, timezone]);
-
   return (
     <div className="timeline-wrap">
       <div className="timeline-axis">
@@ -145,26 +105,10 @@ function Timeline({
         <span>{result ? `${result.hours}-hour modeled horizon` : "72-hour modeled horizon"}</span>
         <span>{formatTimeLabel(end, timezone)}</span>
       </div>
-
-      {/* Date ticks every 6 hours */}
-      <div className="timeline-ticks-ruler" aria-hidden="true">
-        {ticks.map((tick, index) => (
-          <div
-            key={`${tick.ms}-${index}`}
-            className={`timeline-tick ${tick.isDayStart ? "tick-day-start" : ""}`}
-            style={{ left: `${tick.pct}%` }}
-          >
-            <span className="tick-line" />
-            <span className="tick-label">{tick.label}</span>
-          </div>
-        ))}
-      </div>
-
-      {/* Tall timeline track (bars >= 72px tall) */}
-      <div className="timeline-track tall-track" aria-label="Modeled observation windows timeline">
+      <div className="timeline-track" aria-label="Modeled observation windows timeline">
         {quiet && (
           <div
-            className="quiet-band tall-band"
+            className="quiet-band"
             title={`Modeled quiet interval ${formatTimeLabel(quiet.start_utc, timezone)} – ${formatTimeLabel(quiet.end_utc, timezone)}`}
             style={{
               left: `${position(Date.parse(quiet.start_utc))}%`,
@@ -177,12 +121,12 @@ function Timeline({
           const right = position(Date.parse(window.end_utc));
           const uncertainty = Math.max(0.12, (window.uncertainty_s / range) * 100);
           const isActive = nowMs >= Date.parse(window.start_utc) && nowMs <= Date.parse(window.end_utc);
-
           const isSelected = selectedSatellite === window.satellite;
+
           return (
             <button
               key={`${window.satellite}-${window.start_utc}-${index}`}
-              className={`window-bar tall-bar ${isActive ? "active-window" : ""} ${isSelected ? "selected-window" : ""}`}
+              className={`window-bar ${isActive ? "active-window" : ""} ${isSelected ? "selected-window" : ""}`}
               title={`${window.satellite} (${window.sensor}) · ${window.risk} · ${formatTimeLabel(window.start_utc, timezone)}`}
               aria-label={`Select ${window.satellite} ${window.risk} window at ${formatTimeLabel(window.start_utc, timezone)}`}
               style={{
@@ -196,28 +140,20 @@ function Timeline({
                 onSelectWindow?.(window);
               }}
             >
-              <span className="uncertainty-glow" style={{ left: `-${uncertainty}%`, width: `calc(100% + ${uncertainty * 2}%)` }} />
-              <div className="bar-inner-label">
-                <span className="bar-sat-name">{window.satellite}</span>
-                <span className="bar-sensor-tag">{window.sensor}</span>
-              </div>
+              <span style={{ left: `-${uncertainty}%`, width: `calc(100% + ${uncertainty * 2}%)` }} />
             </button>
           );
         })}
-
-        {/* Clearly visible Live 'Now' marker */}
+        {/* Moving "Now" marker */}
         <div
-          className="timeline-now tall-now"
+          className="timeline-now"
           style={{ left: `${position(nowMs)}%` }}
           title={`Now · ${formatTimeLabel(nowMs, timezone)}`}
         >
-          <div className="now-flag">LIVE NOW</div>
           <span className="now-pin" />
         </div>
-
-        {/* Scrubber */}
         <button
-          className="timeline-scrub tall-scrub"
+          className="timeline-scrub"
           style={{ left: `${position(selectedMs)}%` }}
           title={`Selected time · ${formatTimeLabel(selectedMs, timezone)}`}
           aria-label="Move globe to selected timeline time"
@@ -225,16 +161,12 @@ function Timeline({
         />
         {!result && <span className="timeline-empty">Run a site analysis to load the timeline.</span>}
       </div>
-
-      {/* Taller legend with larger fonts (14px+) */}
-      <div className="timeline-legend tall-legend">
+      <div className="timeline-legend">
         <span><i style={{ background: "#70b58b" }} />Quiet window</span>
         <span><i style={{ background: "#d36b4f" }} />High exposure</span>
         <span><i style={{ background: "#e8ad4a" }} />Medium exposure</span>
         <span><i style={{ background: "#b49bd2" }} />RF sensing</span>
         <span><i style={{ background: "#79b8cc" }} />Low exposure</span>
-        <span><i className="now-legend-icon" />Live &quot;Now&quot; marker</span>
-        <span><i className="uncertainty-key" />Uncertainty band</span>
       </div>
     </div>
   );
