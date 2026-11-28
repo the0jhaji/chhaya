@@ -48,8 +48,31 @@ def fetch_tle(norad_id):
             return stale["data"], "CACHED-STALE"
         raise
 
+def min_elevation_from_reach(alt_km: float, reach_km: float) -> float:
+    """
+    R = 6371; theta = reach_km / R;
+    el = degrees(atan2(cos(theta) - R/(R+alt_km), sin(theta))).
+    reach 0 returns 90.
+    """
+    if reach_km <= 0:
+        return 90.0
+    R = 6371.0
+    theta = reach_km / R
+    el = math.degrees(math.atan2(math.cos(theta) - R / (R + alt_km), math.sin(theta)))
+    return el
+
+
+def haversine_km(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
+    """Great-circle distance between two points on Earth in km."""
+    p1, p2 = math.radians(lat1), math.radians(lat2)
+    dphi = math.radians(lat2 - lat1)
+    dlam = math.radians(lon2 - lon1)
+    a = math.sin(dphi / 2.0) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dlam / 2.0) ** 2
+    return 2.0 * RE_KM * math.atan2(math.sqrt(a), math.sqrt(max(0.0, 1.0 - a)))
+
+
 def min_elevation_deg(alt_km, max_offnadir_deg):
-    """sin(eta) = Re*cos(el)/(Re+h)  ->  el_min = acos((Re+h)*sin(eta)/Re)."""
+    """Legacy off-nadir formula preserved for backwards compatibility."""
     x = (RE_KM + alt_km) * math.sin(math.radians(max_offnadir_deg)) / RE_KM
     return math.degrees(math.acos(min(1.0, x)))
 

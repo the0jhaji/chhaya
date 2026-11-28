@@ -89,7 +89,7 @@ def test_best_le_depart_now_baseline(monkeypatch):
     # Mock network calls to run purely offline
     monkeypatch.setattr(R, "fetch_cloud", lambda lat, lon: ({}, "MOCK_CLOUD"))
     monkeypatch.setattr(R, "load_catalog", lambda: [
-        {"name": "MockSAR", "norad_id": 99999, "sensor": "SAR", "max_offnadir_deg": 35, "confidence": "Estimated"}
+        {"name": "MockSAR", "norad_id": 99999, "sensor": "SAR", "reach_km": 400, "confidence": "Estimated"}
     ])
     monkeypatch.setattr(R, "fetch_tle", lambda norad_id: (
         {"name": "MOCKSAR", "l1": "1 99999U 20001A   26331.00000000  .00000000  00000-0  50000-4 0  9991",
@@ -117,7 +117,7 @@ def test_best_le_depart_now_baseline(monkeypatch):
 def test_deterministic_for_fixed_input(monkeypatch):
     monkeypatch.setattr(R, "fetch_cloud", lambda lat, lon: ({}, "MOCK_CLOUD"))
     monkeypatch.setattr(R, "load_catalog", lambda: [
-        {"name": "MockSAR", "norad_id": 99999, "sensor": "SAR", "max_offnadir_deg": 35, "confidence": "Estimated"}
+        {"name": "MockSAR", "norad_id": 99999, "sensor": "SAR", "reach_km": 400, "confidence": "Estimated"}
     ])
     monkeypatch.setattr(R, "fetch_tle", lambda norad_id: (
         {"name": "MOCKSAR", "l1": "1 99999U 20001A   26331.00000000  .00000000  00000-0  50000-4 0  9991",

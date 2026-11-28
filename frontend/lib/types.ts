@@ -159,6 +159,13 @@ export type ChhayaWindow = {
   cloud_pct?: number | null;
   min_elevation_deg?: number;
   slant_range_km?: number;
+  ground_distance_km?: number;
+  reach_km?: number;
+  reach_basis?: string;
+  reach_source?: string;
+  reach_confidence?: "Published" | "Estimated" | "Unverified";
+  reach_min_km?: number;
+  reach_max_km?: number;
   gsd_eff_m?: number | null;
   rule_text?: string;
   rule_inputs?: Record<string, unknown>;

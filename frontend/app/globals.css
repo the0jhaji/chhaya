@@ -3783,3 +3783,63 @@ button:focus-visible {
   background: #273341;
   flex-shrink: 0;
 }
+
+/* Reach & Confidence Badges */
+.reach-badge {
+  background: #0c1a24;
+  border: 1px solid #2e5976 !important;
+  color: #8ec3eb !important;
+}
+
+.spec-badge {
+  font: bold 9px Consolas, monospace;
+  padding: 2px 6px;
+  border-radius: 2px;
+  letter-spacing: .06em;
+}
+
+.spec-badge.badge-computed,
+.confidence-badge.badge-published,
+.confidence-badge.badge-computed {
+  background: #0e2a16;
+  border: 1px solid #388e3c !important;
+  color: #81c784 !important;
+}
+
+.spec-badge.badge-estimated,
+.confidence-badge.badge-estimated {
+  background: #2a1f0a;
+  border: 1px solid #8a6734 !important;
+  color: #ffd54f !important;
+}
+
+.spec-badge.badge-unverified,
+.confidence-badge.badge-unverified {
+  background: #231924;
+  border: 1px solid #75467e !important;
+  color: #c99ee8 !important;
+}
+
+.source-pill.unverified-pill {
+  background: #231924;
+  border: 1px solid #75467e;
+  color: #c99ee8;
+}
+
+.source-pill.published-pill {
+  background: #0e2a16;
+  border: 1px solid #388e3c;
+  color: #81c784;
+}
+
+.why-source-link {
+  display: block;
+  margin-top: 6px;
+  font-size: 10px;
+  color: #798b9c;
+}
+
+.why-source-link a {
+  color: #8ec3eb;
+  text-decoration: underline;
+}

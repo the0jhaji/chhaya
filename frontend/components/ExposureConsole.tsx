@@ -1112,6 +1112,16 @@ export default function ExposureConsole() {
                     <div className="badges">
                       <em>{confidenceLabel(window.pass_confidence)}</em>
                       <em>{confidenceLabel(window.spec_confidence)}</em>
+                      {window.reach_km !== undefined && (
+                        <em className="reach-badge" title={`Reach: ${window.reach_km} km (${window.reach_basis || "assumption"})`}>
+                          Reach {window.reach_km} km
+                        </em>
+                      )}
+                      {window.reach_confidence && (
+                        <em className={`confidence-badge badge-${window.reach_confidence.toLowerCase()}`}>
+                          {window.reach_confidence}
+                        </em>
+                      )}
                       {window.uncertainty_s > 0 && <em>±{window.uncertainty_s}s drift</em>}
                     </div>
                     <small>{sensorNote(window.sensor, window.risk)}</small>
@@ -1580,6 +1590,9 @@ export default function ExposureConsole() {
             </p>
             <p>
               <strong>What can be modeled:</strong> Geometric access windows and line-of-sight visibility for civilian and public satellite catalog entries, calculated via SGP4 propagation from public CelesTrak TLEs and Open-Meteo hourly weather forecasts.
+            </p>
+            <p>
+              <strong>Reach model:</strong> Sensor observation capability is modeled by ground reach distance from the sub-satellite point rather than off-nadir angles. Minimum elevation is computed deterministically as el = degrees(atan2(cos(θ) - R / (R + alt), sin(θ))) where θ = reach / R and R = 6,371 km. Seed specifications: Sentinel-2A at 145 km ground reach (<span className="badge-computed">Published</span> swath/2, ESA MSI), Sentinel-1A at 400 km (<span className="badge-estimated">Estimated</span> EW swath upper bound), and unverified entries default to 250 km (<span className="badge-unverified">Unverified</span>, sensitivity bounds 100–400 km). RF sensors retain their fixed 5° line-of-sight elevation threshold.
             </p>
             <p>
               <strong>What this does not establish:</strong> Sensor tasking, downlink availability, operational imagery collection, or confirmed military reconnaissance. An orbit pass does not indicate that an instrument was active or aimed at the site.

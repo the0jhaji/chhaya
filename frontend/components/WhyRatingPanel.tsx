@@ -57,6 +57,11 @@ export default function WhyRatingPanel({ window, isOpen, onClose, timezone }: Pr
               <span className={`spec-badge ${window.spec_confidence === "Computed" ? "badge-computed" : "badge-estimated"}`}>
                 Specs: {window.spec_confidence}
               </span>
+              {window.reach_km !== undefined && (
+                <span className={`spec-badge ${window.reach_confidence === "Published" ? "badge-computed" : window.reach_confidence === "Estimated" ? "badge-estimated" : "badge-unverified"}`}>
+                  Reach: {window.reach_km} km ({window.reach_confidence || "Unverified"})
+                </span>
+              )}
               {window.source && <small className="why-source-text">Source: {window.source}</small>}
             </div>
           </div>
@@ -116,6 +121,19 @@ export default function WhyRatingPanel({ window, isOpen, onClose, timezone }: Pr
               <strong>{window.duration_s !== undefined ? `${Math.floor(window.duration_s / 60)}m ${window.duration_s % 60}s` : "—"}</strong>
               <span>Margin: ±{window.uncertainty_s}s</span>
             </article>
+
+            {window.ground_distance_km !== undefined && (
+              <article className="why-metric-item">
+                <div className="metric-header">
+                  <small>Ground distance to subpoint</small>
+                  <span className={`source-pill ${(window.reach_confidence || "Estimated").toLowerCase()}-pill`}>
+                    {window.reach_confidence || "Model"}
+                  </span>
+                </div>
+                <strong>{window.ground_distance_km} km</strong>
+                <span>Sensor reach: {window.reach_km ?? "—"} km ({window.reach_basis || "assumption"})</span>
+              </article>
+            )}
           </div>
 
           {/* Timing in IST and UTC */}
@@ -145,6 +163,14 @@ export default function WhyRatingPanel({ window, isOpen, onClose, timezone }: Pr
             <p className="rule-text-quote">
               {window.rule_text || window.advisory?.text || "Classified according to public geometric visibility rules."}
             </p>
+            {window.reach_source && (
+              <small className="why-source-link">
+                Reach basis reference:{" "}
+                <a href={window.reach_source} target="_blank" rel="noopener noreferrer">
+                  {window.reach_basis || window.reach_source}
+                </a>
+              </small>
+            )}
           </div>
 
           {/* Counterfactuals List: What would change this */}

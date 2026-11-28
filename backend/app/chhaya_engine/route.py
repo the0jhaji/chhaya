@@ -286,7 +286,14 @@ def plan_route_exposure(
             age_days = float(t0 - sat.epoch)
             freshness.append({"satellite": s["name"], "tle_age_days": round(age_days, 2), "source": src})
             alt_km = wgs84.height_of(sat.at(t0)).km
-            el_min = s.get("min_elevation_deg") or min_elevation_deg(alt_km, s["max_offnadir_deg"])
+            if s.get("min_elevation_deg") is not None:
+                el_min = float(s["min_elevation_deg"])
+            elif s.get("reach_km") is not None:
+                el_min = min_elevation_from_reach(alt_km, float(s["reach_km"]))
+            elif s.get("max_offnadir_deg") is not None:
+                el_min = min_elevation_deg(alt_km, float(s["max_offnadir_deg"]))
+            else:
+                el_min = min_elevation_from_reach(alt_km, 250.0)
             unc_s = rules["tle_drift_km_per_day"] * max(age_days, 0) / rules["orbital_speed_km_s"]
             sat_objects.append({
                 "meta": s,

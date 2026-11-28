@@ -2,27 +2,47 @@ satellites:
   - name: Sentinel-1A            # public SAR reference, so the demo works
     norad_id: 39634              # CelesTrak CATNR: 39634
     sensor: SAR
-    max_offnadir_deg: 35         # ASSUMPTION
+    reach_km: 400
+    reach_basis: "assumption (upper bound from published EW swath; side-looking)"
+    reach_source: "https://sentinels.copernicus.eu/web/sentinel/missions/sentinel-1/instrument-payload"
+    reach_confidence: Estimated
     gsd_nadir_m: null
     source: "ESA Copernicus / CelesTrak (CATNR: 39634)"
     confidence: Estimated
+
   - name: Sentinel-2A            # public optical reference
     norad_id: 40697              # CelesTrak CATNR: 40697
     sensor: OPTICAL
-    max_offnadir_deg: 20         # ASSUMPTION
+    reach_km: 145
+    reach_basis: "published swath/2"
+    reach_source: "https://sentinels.copernicus.eu/web/sentinel/missions/sentinel-2/instrument-payload/msi"
+    reach_confidence: Published
     gsd_nadir_m: 10
     source: "ESA Copernicus / CelesTrak (CATNR: 40697)"
-    confidence: Estimated
+    confidence: Published
+
   - name: Gaofen-11 (from public reporting)
     norad_id: 43585              # CelesTrak CATNR: 43585 (Gaofen-11 01)
     sensor: OPTICAL
-    max_offnadir_deg: 30         # ASSUMPTION
+    reach_km: 250
+    reach_min_km: 100
+    reach_max_km: 400
+    reach_basis: "assumption"
+    reach_source: "https://csis.org/analysis/unmasking-chinas-space-capabilities"
+    reach_confidence: Unverified
     gsd_nadir_m: 0.8             # per Digantara coverage, cite it
     source: "CelesTrak (CATNR: 43585); Digantara / CSIS public reporting"
     confidence: Unverified
+
   - name: Yaogan-30 (from public reporting)
     norad_id: 42945              # CelesTrak CATNR: 42945 (Yaogan-30 group)
     sensor: RF
     min_elevation_deg: 5
+    reach_km: 250
+    reach_min_km: 100
+    reach_max_km: 400
+    reach_basis: "assumption"
+    reach_source: "https://celestrak.org/NORAD/elements/gp.php?GROUP=military"
+    reach_confidence: Unverified
     source: "CelesTrak (CATNR: 42945); Public ELINT/SIGINT reporting"
     confidence: Unverified

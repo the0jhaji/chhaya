@@ -2,7 +2,7 @@ from datetime import datetime, timedelta, timezone
 from skyfield.api import wgs84, EarthSatellite
 
 from .catalog import load_catalog, load_rules
-from .passes import ts, fetch_tle, min_elevation_deg, find_windows, sample_track
+from .passes import ts, fetch_tle, min_elevation_deg, min_elevation_from_reach, haversine_km, find_windows, sample_track
 from .conditions import sun_altitude_deg, fetch_cloud, fetch_archive_cloud, cloud_at
 from .score import classify, minute_profile, exposure_score, quiet_windows
 from .advisory import advise
@@ -88,7 +88,14 @@ def analyze(lat, lon, hours=72, emitting=False, as_of=None):
         age_days = float(t0 - sat.epoch)
         freshness.append({"satellite": s["name"], "tle_age_days": round(age_days, 2), "source": src})
         alt_km = wgs84.height_of(sat.at(t0)).km
-        el_min = s.get("min_elevation_deg") or min_elevation_deg(alt_km, s["max_offnadir_deg"])
+        if s.get("min_elevation_deg") is not None:
+            el_min = float(s["min_elevation_deg"])
+        elif s.get("reach_km") is not None:
+            el_min = min_elevation_from_reach(alt_km, float(s["reach_km"]))
+        elif s.get("max_offnadir_deg") is not None:
+            el_min = min_elevation_deg(alt_km, float(s["max_offnadir_deg"]))
+        else:
+            el_min = min_elevation_from_reach(alt_km, 250.0)
         unc_s = rules["tle_drift_km_per_day"] * max(age_days, 0) / rules["orbital_speed_km_s"]
         for rise, peak, sett in find_windows(sat, site, t0, t1, el_min):
             start, end = rise.utc_datetime(), sett.utc_datetime()
@@ -99,6 +106,9 @@ def analyze(lat, lon, hours=72, emitting=False, as_of=None):
             alt_topo, az_topo, dist_topo = diff.altaz()
             peak_elevation_deg = round(float(alt_topo.degrees), 1)
             slant_range_km = round(float(dist_topo.km), 1)
+
+            subpt = wgs84.subpoint(sat.at(peak))
+            ground_dist_km = round(haversine_km(lat, lon, float(subpt.latitude.degrees), float(subpt.longitude.degrees)), 1)
 
             sun_alt = sun_altitude_deg(site, peak)
             c_pct = cloud_at(cloud, peak)
@@ -111,7 +121,20 @@ def analyze(lat, lon, hours=72, emitting=False, as_of=None):
                 else None
             )
 
-            rule_txt = rules.get("rule_texts", {}).get(code, rules.get("advisories", {}).get(code, {}).get("text", ""))
+            reach_km = s.get("reach_km")
+            reach_basis = s.get("reach_basis")
+            reach_source = s.get("reach_source")
+            reach_confidence = s.get("reach_confidence", s.get("confidence", "Unverified"))
+            reach_label = reach_basis or reach_source or s.get("source") or "assumption"
+
+            base_rule_txt = rules.get("rule_texts", {}).get(code, rules.get("advisories", {}).get(code, {}).get("text", ""))
+            if reach_km is not None:
+                reach_val = int(round(reach_km)) if float(reach_km).is_integer() else round(reach_km, 1)
+                dist_val = int(round(ground_dist_km)) if float(ground_dist_km).is_integer() else round(ground_dist_km, 1)
+                reach_prefix = f"site within {dist_val} km of the satellite's ground point (reach {reach_val} km, {reach_label})"
+                rule_txt = f"{reach_prefix}. {base_rule_txt}".strip()
+            else:
+                rule_txt = base_rule_txt
             rule_in = get_rule_inputs(s["sensor"], sun_alt, c_pct, rules, el_min)
             counterfactuals = compute_counterfactuals(s["sensor"], code, sun_alt, c_pct, rules)
 
@@ -126,6 +149,13 @@ def analyze(lat, lon, hours=72, emitting=False, as_of=None):
                 "cloud_pct": float(c_pct) if c_pct is not None else None,
                 "min_elevation_deg": round(float(el_min), 1),
                 "slant_range_km": slant_range_km,
+                "ground_distance_km": ground_dist_km,
+                "reach_km": reach_km,
+                "reach_basis": reach_basis,
+                "reach_source": reach_source,
+                "reach_confidence": reach_confidence,
+                "reach_min_km": s.get("reach_min_km"),
+                "reach_max_km": s.get("reach_max_km"),
                 "gsd_eff_m": gsd_eff,
                 "rule_text": rule_txt,
                 "rule_inputs": rule_in,
