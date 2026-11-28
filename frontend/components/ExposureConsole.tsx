@@ -10,6 +10,7 @@ import {
   type DemoSite,
   formatTimeLabel,
   formatTimeShort,
+  formatTimeBare,
   type TimezoneMode,
 } from "@/lib/chhaya-demo";
 import SimulationConsole from "@/components/SimulationConsole";
@@ -77,6 +78,7 @@ function Timeline({
   selectedMs,
   nowMs,
   timezone,
+  selectedSatellite,
   onSelect,
   onSatellite,
   onSelectWindow,
@@ -85,6 +87,7 @@ function Timeline({
   selectedMs: number;
   nowMs: number;
   timezone: TimezoneMode;
+  selectedSatellite?: string;
   onSelect: (ms: number) => void;
   onSatellite: (name: string) => void;
   onSelectWindow?: (win: ChhayaWindow) => void;
@@ -175,10 +178,11 @@ function Timeline({
           const uncertainty = Math.max(0.12, (window.uncertainty_s / range) * 100);
           const isActive = nowMs >= Date.parse(window.start_utc) && nowMs <= Date.parse(window.end_utc);
 
+          const isSelected = selectedSatellite === window.satellite;
           return (
             <button
               key={`${window.satellite}-${window.start_utc}-${index}`}
-              className={`window-bar tall-bar ${isActive ? "active-window" : ""}`}
+              className={`window-bar tall-bar ${isActive ? "active-window" : ""} ${isSelected ? "selected-window" : ""}`}
               title={`${window.satellite} (${window.sensor}) · ${window.risk} · ${formatTimeLabel(window.start_utc, timezone)}`}
               aria-label={`Select ${window.satellite} ${window.risk} window at ${formatTimeLabel(window.start_utc, timezone)}`}
               style={{
@@ -365,6 +369,17 @@ export default function ExposureConsole() {
   const handleSelectWindow = useCallback((win: ChhayaWindow) => {
     openWhyPanel(win);
   }, [openWhyPanel]);
+
+  const handleTimelineSelect = useCallback((win: ChhayaWindow) => {
+    setSelectedSatellite(win.satellite);
+    const peakTime = win.peak_utc ? Date.parse(win.peak_utc) : Date.parse(win.start_utc);
+    setSelectedMs(peakTime);
+    setSelectedWindowForWhy(win);
+    setTimeout(() => {
+      const el = document.getElementById(`window-card-${win.satellite}-${win.start_utc}`);
+      el?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    }, 50);
+  }, []);
   const [isAddingWaypoints, setIsAddingWaypoints] = useState(false);
   const [, setRouteResult] = useState<RouteResponse | null>(null);
 
@@ -685,7 +700,7 @@ export default function ExposureConsole() {
     if (active.length === 0) {
       const next = effective.find((w) => w.start > nowMs);
       return next
-        ? { countdown: `Now until ${formatTimeShort(next.start, timezone)}`, caption: "Currently quiet · modelled" }
+        ? { countdown: `Now until ${formatTimeBare(next.start, timezone)}`, caption: "Currently quiet · modelled" }
         : { countdown: "Now · no upcoming effective window", caption: "Currently quiet · modelled" };
     }
 
@@ -702,7 +717,7 @@ export default function ExposureConsole() {
     }
     return {
       countdown: countdown(new Date(quietStartsAt).toISOString(), nowMs),
-      caption: `Next quiet start · ${formatTimeShort(quietStartsAt, timezone)}`,
+      caption: `Next quiet start · ${formatTimeBare(quietStartsAt, timezone)}`,
     };
   }, [result, nowMs, timezone, emitting]);
 
@@ -806,7 +821,7 @@ export default function ExposureConsole() {
 
         <div className="top-countdown quiet-countdown" title={`Next quiet window: ${quietCard.caption}`}>
           <small>NEXT QUIET WINDOW</small>
-          <strong title={quietCard.countdown}>{mounted ? quietCard.countdown : "—"}</strong>
+          <strong title={quietCard.countdown} className="single-line-countdown">{mounted ? quietCard.countdown : "—"}</strong>
           <span title={quietCard.caption}>{quietCard.caption}</span>
         </div>
 
@@ -818,9 +833,9 @@ export default function ExposureConsole() {
           <span>{nextHigh ? formatTimeShort(nextHigh, timezone) : "No high window in period"}</span>
         </div>
 
-        <div className="score-block" title={`Exposure score ${result?.exposure_score ?? "unavailable"} out of 100`}>
+        <div className="score-block" title={`Exposure score ${result ? (result.exposure_score <= 1 ? result.exposure_score : (result.exposure_score / 100).toFixed(2)) : "unavailable"} out of 1`}>
           <small>EXPOSURE SCORE</small>
-          <strong>{result ? `${result.exposure_score}/100` : "—"}</strong>
+          <strong>{result ? `${result.exposure_score <= 1 ? result.exposure_score : (result.exposure_score / 100).toFixed(2)}/1` : "—"}</strong>
           <span>Calculated · advisory</span>
         </div>
 
@@ -834,23 +849,15 @@ export default function ExposureConsole() {
             {timezone === "IST" ? "IST (UTC+5:30)" : "UTC"}
           </button>
 
-          {/* Freshness Badge */}
-          <span className={`data-badge ${freshnessStatus.type}`}>
-            {freshnessStatus.label}
-          </span>
-
-          <button className="action-offline" onClick={() => setOffline(true)}>Offline synthetic</button>
           <button className="action-analytics" onClick={() => openAnalytics("impact")}>Analytics</button>
-          <button className="action-reported" onClick={() => void showReported()}>Reported pattern</button>
-          <button className="action-about" aria-label="About and limitations" onClick={openAboutModal}>About</button>
-          <div className="more-menu-wrap">
-            <button className="more-trigger" aria-expanded={moreOpen} onClick={() => setMoreOpen((open) => !open)}>More <span aria-hidden="true">⌄</span></button>
-            {moreOpen && <div className="more-menu" role="menu">
-              <button role="menuitem" onClick={() => { setMoreOpen(false); setOffline(true); }}>Offline synthetic</button>
-              <button role="menuitem" onClick={() => { setMoreOpen(false); void showReported(); }}>Reported pattern</button>
-              <button role="menuitem" onClick={() => { setMoreOpen(false); openAboutModal(); }}>About</button>
-            </div>}
-          </div>
+          <button
+            className="action-about-icon"
+            aria-label="About and limitations"
+            title="About and limitations"
+            onClick={openAboutModal}
+          >
+            ⓘ
+          </button>
         </div>
       </header>
 
@@ -1148,6 +1155,7 @@ export default function ExposureConsole() {
                 const isActive = nowMs >= Date.parse(window.start_utc) && nowMs <= Date.parse(window.end_utc);
                 return (
                   <button
+                    id={`window-card-${window.satellite}-${window.start_utc}`}
                     className={`window-card ${selectedSatellite === window.satellite ? "selected" : ""} ${isActive ? "card-active" : ""}`}
                     key={`${window.satellite}-${window.start_utc}`}
                     onClick={() => {
@@ -1376,9 +1384,10 @@ export default function ExposureConsole() {
               selectedMs={selectedMs}
               nowMs={nowMs}
               timezone={timezone}
+              selectedSatellite={selectedSatellite}
               onSelect={setSelectedMs}
               onSatellite={setSelectedSatellite}
-              onSelectWindow={handleSelectWindow}
+              onSelectWindow={handleTimelineSelect}
             />
           </>
         ) : (
@@ -1389,10 +1398,10 @@ export default function ExposureConsole() {
             nowMs={nowMs}
             timezone={timezone}
             selectedWindow={selectedWindowForWhy}
-            onSelectWindow={handleSelectWindow}
+            onSelectWindow={handleTimelineSelect}
             activities={activities}
             onOpenActivityDrawer={openActivityDrawer}
-            onOpenWhyPanel={() => openWhyPanel()}
+            onOpenWhyPanel={() => {}}
           />
         )}
       </section>
@@ -1488,7 +1497,7 @@ export default function ExposureConsole() {
                 <div className="drawer-metrics">
                   <article>
                     <small>Exposure score</small>
-                    <strong>{result?.exposure_score ?? "—"}<em>/100</em></strong>
+                    <strong>{result ? `${result.exposure_score <= 1 ? result.exposure_score : (result.exposure_score / 100).toFixed(2)}` : "—"}<em>/1</em></strong>
                   </article>
                   <article>
                     <small>Modeled windows</small>

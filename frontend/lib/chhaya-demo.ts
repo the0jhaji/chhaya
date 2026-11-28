@@ -74,7 +74,6 @@ export const PRESET_ROUTES: PresetRoute[] = [
   },
 ];
 
-
 export type TimezoneMode = "IST" | "UTC";
 
 export function countdown(target: string | null | undefined, nowMs: number): string {
@@ -109,7 +108,7 @@ export function formatTimeLabel(value: string | number, tz: TimezoneMode = "IST"
     hour12: false,
   };
   const parts = new Intl.DateTimeFormat("en-IN", options).formatToParts(date);
-  const get = (type: string) => parts.find(p => p.type === type)?.value ?? "";
+  const get = (type: string) => parts.find((p) => p.type === type)?.value ?? "";
   return `${get("day")} ${get("month")} ${get("year")} ${get("hour")}:${get("minute")} IST`;
 }
 
@@ -126,6 +125,21 @@ export function formatTimeShort(value: string | number, tz: TimezoneMode = "IST"
     hour12: false,
   };
   return `${new Intl.DateTimeFormat("en-IN", options).format(date)} IST`;
+}
+
+export function formatTimeBare(value: string | number, tz: TimezoneMode = "IST"): string {
+  const date = typeof value === "number" ? new Date(value) : new Date(value);
+  if (!Number.isFinite(date.getTime())) return "—";
+  if (tz === "UTC") {
+    return date.toISOString().slice(11, 16);
+  }
+  const options: Intl.DateTimeFormatOptions = {
+    timeZone: "Asia/Kolkata",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  };
+  return new Intl.DateTimeFormat("en-IN", options).format(date);
 }
 
 export function utcLabel(value: string | number): string {
